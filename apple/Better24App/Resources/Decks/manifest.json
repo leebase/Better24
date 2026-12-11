@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "license": "Apache-2.0",
+  "generator": "Google NanoBanana 3 (original artwork for Better24)",
+  "defaultDeckId": "linen-classic",
+  "accessibility": {
+    "sixNineUnderline": true,
+    "minNumeralContrastRatio": 4.5,
+    "minPipContrastRatio": 3.0
+  },
+  "decks": [
+    {
+      "id": "linen-classic",
+      "name": "Classic Linen",
+      "tagline": "Warm cotton linen with antique brass filigree",
+      "surfaceTone": "light",
+      "faceImage": "linen-classic/face.jpg",
+      "backImage": "linen-classic/back.jpg",
+      "palette": {
+        "cardBg": "#F6F1E3",
+        "cardBorder": "#B89A5B",
+        "inkPrimary": "#1A2538",
+        "inkRedAccent": "#B81D24",
+        "inkMuted": "#5B6472",
+        "pipColor": "#8A6826",
+        "tableBg": "#164A37",
+        "tableAccent": "#C8A45D",
+        "tileBg": "#FAF6EB",
+        "tileSelectedBg": "#EFE3C2",
+        "tileDerivedBg": "#E3ECF7"
+      },
+      "typography": {
+        "style": "serif"
+      }
+    },
+    {
+      "id": "midnight-deco",
+      "name": "Midnight Art Deco",
+      "tagline": "Obsidian navy matte with 1920s champagne gold",
+      "surfaceTone": "dark",
+      "faceImage": "midnight-deco/face.jpg",
+      "backImage": "midnight-deco/back.jpg",
+      "palette": {
+        "cardBg": "#101829",
+        "cardBorder": "#D4AF6A",
+        "inkPrimary": "#F5EAD2",
+        "inkRedAccent": "#FF6B70",
+        "inkMuted": "#A7B3C7",
+        "pipColor": "#E5C178",
+        "tableBg": "#0B1120",
+        "tableAccent": "#E5C178",
+        "tileBg": "#162138",
+        "tileSelectedBg": "#273759",
+        "tileDerivedBg": "#23324D"
+      },
+      "typography": {
+        "style": "geometric"
+      }
+    },
+    {
+      "id": "retro-90s",
+      "name": "Retro 90's Desktop",
+      "tagline": "Crisp 1995 beveled frame and desktop teal",
+      "surfaceTone": "light",
+      "faceImage": "retro-90s/face.jpg",
+      "backImage": "retro-90s/back.jpg",
+      "palette": {
+        "cardBg": "#FAFAFA",
+        "cardBorder": "#000080",
+        "inkPrimary": "#000040",
+        "inkRedAccent": "#C40018",
+        "inkMuted": "#4A5568",
+        "pipColor": "#006666",
+        "tableBg": "#008080",
+        "tableAccent": "#C0C0C0",
+        "tileBg": "#F4F4F4",
+        "tileSelectedBg": "#D0E6FF",
+        "tileDerivedBg": "#DFF5F5"
+      },
+      "typography": {
+        "style": "monospace"
+      }
+    },
+    {
+      "id": "botanical-salon",
+      "name": "Botanical Salon",
+      "tagline": "Archival cream paper with engraved olive and terracotta",
+      "surfaceTone": "light",
+      "faceImage": "botanical-salon/face.jpg",
+      "backImage": "botanical-salon/back.jpg",
+      "palette": {
+        "cardBg": "#F7F2E7",
+        "cardBorder": "#6C8261",
+        "inkPrimary": "#1F3527",
+        "inkRedAccent": "#B63A2B",
+        "inkMuted": "#5C6C5E",
+        "pipColor": "#A85638",
+        "tableBg": "#223C2F",
+        "tableAccent": "#C48A62",
+        "tileBg": "#FBF8F0",
+        "tileSelectedBg": "#E6EFE0",
+        "tileDerivedBg": "#F3E5DB"
+      },
+      "typography": {
+        "style": "serif"
+      }
+    }
+  ]
+}

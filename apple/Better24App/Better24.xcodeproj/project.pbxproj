@@ -1,0 +1,722 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		167A929379982588CAC72D1F /* PlatformHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = F36ABED7EA72450E86463904 /* PlatformHaptics.swift */; };
+		1C113AFD67AEA0BADC11CE61 /* CardRendererView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CDFD50C0671524F606ED7EF /* CardRendererView.swift */; };
+		271A07979450FDB31C02C095 /* SoloGameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8D626EA77A36964628F989A /* SoloGameStore.swift */; };
+		27B33E040E2EFD5E704B2EB1 /* DeckTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A62EBDEE07A84668D497704 /* DeckTheme.swift */; };
+		3A899B4FBD611814EE2EAC0D /* Better24Engine in Frameworks */ = {isa = PBXBuildFile; productRef = 09123767E2E0B9BD38C3B980 /* Better24Engine */; };
+		4B9D3B4C27CFDE338AFB2270 /* MonotonicClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36676F276C22E6C9A0AAC8BD /* MonotonicClock.swift */; };
+		54E75996EA3E2F37C0FE5580 /* TabletopStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D681C10D6BF12CCDC30ECB3 /* TabletopStore.swift */; };
+		5935192FD688330D48FFEFBB /* KeyboardHandlingModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5BEFD565A2614CF5E05B2E2 /* KeyboardHandlingModifier.swift */; };
+		610D6990678CFA91A07793BB /* LocalPersistenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A09D4E31A937BD7EC0B8178D /* LocalPersistenceStore.swift */; };
+		688DFF9DD0D5C58EEC496C9C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8AB3337987BE3F3AD94C82F4 /* PrivacyInfo.xcprivacy */; };
+		789665A75CEE80BC037270FC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 72AF69004B64A78EB7A19684 /* Assets.xcassets */; };
+		7CC5419EE9AC627282987D97 /* TileMergerTrayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C517CCA2CD6EC89DDC890B3 /* TileMergerTrayView.swift */; };
+		7D8863A11E735942079B6CBD /* PadWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA31C42DED0F45E4D4DFC36 /* PadWorkspaceView.swift */; };
+		8309A5A60982B8E560891FC4 /* PadTabletopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D38A3EFFFB3C890537F30E /* PadTabletopView.swift */; };
+		862641927366286AD7353ECD /* Better24App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 013D6F0409E8E7A55A5B51DE /* Better24App.swift */; };
+		A59893DC1B489E4852F0E4AE /* Decks in Resources */ = {isa = PBXBuildFile; fileRef = ECC1B0DC3F7E2957FB9ADC43 /* Decks */; };
+		AC196AD47A40B5D91EAC6DCA /* AppPreferencesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1FFD96C2AA918452C86C91 /* AppPreferencesStore.swift */; };
+		B65BCB644147E0C7D04820AB /* StatsAndSettingsSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A97ED95910D582FF45DE2F5B /* StatsAndSettingsSheets.swift */; };
+		BCC6F827BD1708A2CBF582C5 /* Better24AppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27CB1055ED2BE75C683636A6 /* Better24AppTests.swift */; };
+		BD9174DC47993D2D7A732E5A /* BackgroundCatalogService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B778508B19D8FC8BCF9FF81 /* BackgroundCatalogService.swift */; };
+		C001B770FB63A704A00B2C74 /* Better24AppUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6670E2EFA52AF20F37AC2A86 /* Better24AppUITests.swift */; };
+		C036F6A01B4987E1B635EF97 /* Better24Engine in Frameworks */ = {isa = PBXBuildFile; productRef = ABD8596C73FE93E6C5A9973A /* Better24Engine */; };
+		C7D031207C70081E680B2B32 /* PhoneRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61199D1E0C25DC24FB0FD67E /* PhoneRootView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		4794977D1EAB644BE3133344 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E2A52930D843E63773B2FAD4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE6F360D61C93221CDF0D6AF;
+			remoteInfo = Better24;
+		};
+		AC670EC733B17DBF50EE0896 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E2A52930D843E63773B2FAD4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE6F360D61C93221CDF0D6AF;
+			remoteInfo = Better24;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		013D6F0409E8E7A55A5B51DE /* Better24App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Better24App.swift; sourceTree = "<group>"; };
+		0A1FFD96C2AA918452C86C91 /* AppPreferencesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPreferencesStore.swift; sourceTree = "<group>"; };
+		0BA31C42DED0F45E4D4DFC36 /* PadWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadWorkspaceView.swift; sourceTree = "<group>"; };
+		27CB1055ED2BE75C683636A6 /* Better24AppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Better24AppTests.swift; sourceTree = "<group>"; };
+		36676F276C22E6C9A0AAC8BD /* MonotonicClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonotonicClock.swift; sourceTree = "<group>"; };
+		3B1BC502DE62DC67CE44BD77 /* Better24AppUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = Better24AppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3C517CCA2CD6EC89DDC890B3 /* TileMergerTrayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileMergerTrayView.swift; sourceTree = "<group>"; };
+		3CDFD50C0671524F606ED7EF /* CardRendererView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardRendererView.swift; sourceTree = "<group>"; };
+		46A266AD477A6A38CBFEC0A9 /* Better24Engine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Better24Engine; path = ../Better24Engine; sourceTree = SOURCE_ROOT; };
+		5B778508B19D8FC8BCF9FF81 /* BackgroundCatalogService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundCatalogService.swift; sourceTree = "<group>"; };
+		61199D1E0C25DC24FB0FD67E /* PhoneRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRootView.swift; sourceTree = "<group>"; };
+		6670E2EFA52AF20F37AC2A86 /* Better24AppUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Better24AppUITests.swift; sourceTree = "<group>"; };
+		72AF69004B64A78EB7A19684 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		767B2AC79DC8B2EEA4F8E886 /* Better24.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Better24.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		842FFBA20698D108778486C6 /* Better24AppTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = Better24AppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8AB3337987BE3F3AD94C82F4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		8D681C10D6BF12CCDC30ECB3 /* TabletopStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabletopStore.swift; sourceTree = "<group>"; };
+		96D38A3EFFFB3C890537F30E /* PadTabletopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadTabletopView.swift; sourceTree = "<group>"; };
+		9A62EBDEE07A84668D497704 /* DeckTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckTheme.swift; sourceTree = "<group>"; };
+		A09D4E31A937BD7EC0B8178D /* LocalPersistenceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalPersistenceStore.swift; sourceTree = "<group>"; };
+		A97ED95910D582FF45DE2F5B /* StatsAndSettingsSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsAndSettingsSheets.swift; sourceTree = "<group>"; };
+		B5BEFD565A2614CF5E05B2E2 /* KeyboardHandlingModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardHandlingModifier.swift; sourceTree = "<group>"; };
+		B8D626EA77A36964628F989A /* SoloGameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoloGameStore.swift; sourceTree = "<group>"; };
+		ECC1B0DC3F7E2957FB9ADC43 /* Decks */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Decks; path = Resources/Decks; sourceTree = SOURCE_ROOT; };
+		F36ABED7EA72450E86463904 /* PlatformHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformHaptics.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6A4146980875201CC64B897B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3A899B4FBD611814EE2EAC0D /* Better24Engine in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D20A96EB0325292BD222DDEB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C036F6A01B4987E1B635EF97 /* Better24Engine in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1794394847A8606AFCC28866 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				6670E2EFA52AF20F37AC2A86 /* Better24AppUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		363BB5BE54B645D15ADF37B7 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				0A1FFD96C2AA918452C86C91 /* AppPreferencesStore.swift */,
+				5B778508B19D8FC8BCF9FF81 /* BackgroundCatalogService.swift */,
+				9A62EBDEE07A84668D497704 /* DeckTheme.swift */,
+				A09D4E31A937BD7EC0B8178D /* LocalPersistenceStore.swift */,
+				36676F276C22E6C9A0AAC8BD /* MonotonicClock.swift */,
+				B8D626EA77A36964628F989A /* SoloGameStore.swift */,
+				8D681C10D6BF12CCDC30ECB3 /* TabletopStore.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		941C569B5E0A008F5FAF670C /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				46A266AD477A6A38CBFEC0A9 /* Better24Engine */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		950F00062AC5809E48080283 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				013D6F0409E8E7A55A5B51DE /* Better24App.swift */,
+				363BB5BE54B645D15ADF37B7 /* Core */,
+				E550CCFF6E002C88BC4E5D20 /* Views */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		96B407B5DD748AD1DDE83710 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				767B2AC79DC8B2EEA4F8E886 /* Better24.app */,
+				842FFBA20698D108778486C6 /* Better24AppTests.xctest */,
+				3B1BC502DE62DC67CE44BD77 /* Better24AppUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A07A3884CB478E4908C08849 = {
+			isa = PBXGroup;
+			children = (
+				941C569B5E0A008F5FAF670C /* Packages */,
+				FB0F91E4CFF0898A9F820328 /* Resources */,
+				950F00062AC5809E48080283 /* Sources */,
+				CE268D917E553BB14330A88E /* Tests */,
+				1794394847A8606AFCC28866 /* UITests */,
+				96B407B5DD748AD1DDE83710 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		CE268D917E553BB14330A88E /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				27CB1055ED2BE75C683636A6 /* Better24AppTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		E550CCFF6E002C88BC4E5D20 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				3CDFD50C0671524F606ED7EF /* CardRendererView.swift */,
+				B5BEFD565A2614CF5E05B2E2 /* KeyboardHandlingModifier.swift */,
+				96D38A3EFFFB3C890537F30E /* PadTabletopView.swift */,
+				0BA31C42DED0F45E4D4DFC36 /* PadWorkspaceView.swift */,
+				61199D1E0C25DC24FB0FD67E /* PhoneRootView.swift */,
+				F36ABED7EA72450E86463904 /* PlatformHaptics.swift */,
+				A97ED95910D582FF45DE2F5B /* StatsAndSettingsSheets.swift */,
+				3C517CCA2CD6EC89DDC890B3 /* TileMergerTrayView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		FB0F91E4CFF0898A9F820328 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				72AF69004B64A78EB7A19684 /* Assets.xcassets */,
+				ECC1B0DC3F7E2957FB9ADC43 /* Decks */,
+				8AB3337987BE3F3AD94C82F4 /* PrivacyInfo.xcprivacy */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		752D8ACBBA8187F850EA5187 /* Better24AppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 121792A85D398C1695DBE214 /* Build configuration list for PBXNativeTarget "Better24AppTests" */;
+			buildPhases = (
+				B1405C0A68C2D3B885435A4E /* Sources */,
+				6A4146980875201CC64B897B /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1AB65FBDF74A0CBEDA31476B /* PBXTargetDependency */,
+			);
+			name = Better24AppTests;
+			packageProductDependencies = (
+				09123767E2E0B9BD38C3B980 /* Better24Engine */,
+			);
+			productName = Better24AppTests;
+			productReference = 842FFBA20698D108778486C6 /* Better24AppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		B267437522961F892A898FD0 /* Better24AppUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AAA424A404F9B4A7830D1FE0 /* Build configuration list for PBXNativeTarget "Better24AppUITests" */;
+			buildPhases = (
+				15086531407A4CE40798C848 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				084890F5D24C16222A182A9B /* PBXTargetDependency */,
+			);
+			name = Better24AppUITests;
+			packageProductDependencies = (
+			);
+			productName = Better24AppUITests;
+			productReference = 3B1BC502DE62DC67CE44BD77 /* Better24AppUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		CE6F360D61C93221CDF0D6AF /* Better24 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F857ECC17ADB059D212A65BB /* Build configuration list for PBXNativeTarget "Better24" */;
+			buildPhases = (
+				F15CE124909259BAD2B1F60D /* Sources */,
+				C421FB123F72548AB45C65E1 /* Resources */,
+				D20A96EB0325292BD222DDEB /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Better24;
+			packageProductDependencies = (
+				ABD8596C73FE93E6C5A9973A /* Better24Engine */,
+			);
+			productName = Better24;
+			productReference = 767B2AC79DC8B2EEA4F8E886 /* Better24.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		E2A52930D843E63773B2FAD4 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					752D8ACBBA8187F850EA5187 = {
+						DevelopmentTeam = "";
+					};
+					B267437522961F892A898FD0 = {
+						DevelopmentTeam = "";
+						TestTargetID = CE6F360D61C93221CDF0D6AF;
+					};
+					CE6F360D61C93221CDF0D6AF = {
+						DevelopmentTeam = "";
+					};
+				};
+			};
+			buildConfigurationList = F28E62F747CDFB374D978FF5 /* Build configuration list for PBXProject "Better24" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = A07A3884CB478E4908C08849;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A7F04421D7C309398CB64A31 /* XCLocalSwiftPackageReference "../Better24Engine" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 96B407B5DD748AD1DDE83710 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CE6F360D61C93221CDF0D6AF /* Better24 */,
+				752D8ACBBA8187F850EA5187 /* Better24AppTests */,
+				B267437522961F892A898FD0 /* Better24AppUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C421FB123F72548AB45C65E1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				789665A75CEE80BC037270FC /* Assets.xcassets in Resources */,
+				A59893DC1B489E4852F0E4AE /* Decks in Resources */,
+				688DFF9DD0D5C58EEC496C9C /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		15086531407A4CE40798C848 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C001B770FB63A704A00B2C74 /* Better24AppUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1405C0A68C2D3B885435A4E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BCC6F827BD1708A2CBF582C5 /* Better24AppTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F15CE124909259BAD2B1F60D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC196AD47A40B5D91EAC6DCA /* AppPreferencesStore.swift in Sources */,
+				BD9174DC47993D2D7A732E5A /* BackgroundCatalogService.swift in Sources */,
+				862641927366286AD7353ECD /* Better24App.swift in Sources */,
+				1C113AFD67AEA0BADC11CE61 /* CardRendererView.swift in Sources */,
+				27B33E040E2EFD5E704B2EB1 /* DeckTheme.swift in Sources */,
+				5935192FD688330D48FFEFBB /* KeyboardHandlingModifier.swift in Sources */,
+				610D6990678CFA91A07793BB /* LocalPersistenceStore.swift in Sources */,
+				4B9D3B4C27CFDE338AFB2270 /* MonotonicClock.swift in Sources */,
+				8309A5A60982B8E560891FC4 /* PadTabletopView.swift in Sources */,
+				7D8863A11E735942079B6CBD /* PadWorkspaceView.swift in Sources */,
+				C7D031207C70081E680B2B32 /* PhoneRootView.swift in Sources */,
+				167A929379982588CAC72D1F /* PlatformHaptics.swift in Sources */,
+				271A07979450FDB31C02C095 /* SoloGameStore.swift in Sources */,
+				B65BCB644147E0C7D04820AB /* StatsAndSettingsSheets.swift in Sources */,
+				54E75996EA3E2F37C0FE5580 /* TabletopStore.swift in Sources */,
+				7CC5419EE9AC627282987D97 /* TileMergerTrayView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		084890F5D24C16222A182A9B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE6F360D61C93221CDF0D6AF /* Better24 */;
+			targetProxy = AC670EC733B17DBF50EE0896 /* PBXContainerItemProxy */;
+		};
+		1AB65FBDF74A0CBEDA31476B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE6F360D61C93221CDF0D6AF /* Better24 */;
+			targetProxy = 4794977D1EAB644BE3133344 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		15E5BF617A4075E8B42261A4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "";
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		41C06F4C64C7ABB5F012F866 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.better24.tests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Better24.app/Better24";
+				"TEST_HOST[sdk=iphone*]" = "$(BUILT_PRODUCTS_DIR)/Better24.app/Better24";
+				"TEST_HOST[sdk=macosx*]" = "$(BUILT_PRODUCTS_DIR)/Better24.app/Contents/MacOS/Better24";
+			};
+			name = Debug;
+		};
+		540F903BA1CD2D2643680EC3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.better24.tests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Better24.app/Better24";
+				"TEST_HOST[sdk=iphone*]" = "$(BUILT_PRODUCTS_DIR)/Better24.app/Better24";
+				"TEST_HOST[sdk=macosx*]" = "$(BUILT_PRODUCTS_DIR)/Better24.app/Contents/MacOS/Better24";
+			};
+			name = Release;
+		};
+		595619ADD2504E22246E35AF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.better24.uitests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Better24;
+			};
+			name = Debug;
+		};
+		5D8B7C7FE707CFDB4142CF7A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.better24.uitests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Better24;
+			};
+			name = Release;
+		};
+		7779F49B44B9D9ABEB9D4601 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				AD_HOC_CODE_SIGNING_ALLOWED = YES;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7DC9ACBCE13A1B67DD921059 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Resources/Better24-macOS.entitlements";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				INFOPLIST_KEY_CFBundleDisplayName = Better24;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.puzzle-games";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.better24.app;
+				PRODUCT_NAME = Better24;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BCDDE2171041ADE18F3E503B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Resources/Better24-macOS.entitlements";
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_KEY_CFBundleDisplayName = Better24;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.puzzle-games";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.better24.app;
+				PRODUCT_NAME = Better24;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		121792A85D398C1695DBE214 /* Build configuration list for PBXNativeTarget "Better24AppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				41C06F4C64C7ABB5F012F866 /* Debug */,
+				540F903BA1CD2D2643680EC3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		AAA424A404F9B4A7830D1FE0 /* Build configuration list for PBXNativeTarget "Better24AppUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				595619ADD2504E22246E35AF /* Debug */,
+				5D8B7C7FE707CFDB4142CF7A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F28E62F747CDFB374D978FF5 /* Build configuration list for PBXProject "Better24" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7779F49B44B9D9ABEB9D4601 /* Debug */,
+				15E5BF617A4075E8B42261A4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F857ECC17ADB059D212A65BB /* Build configuration list for PBXNativeTarget "Better24" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7DC9ACBCE13A1B67DD921059 /* Debug */,
+				BCDDE2171041ADE18F3E503B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A7F04421D7C309398CB64A31 /* XCLocalSwiftPackageReference "../Better24Engine" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Better24Engine;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		09123767E2E0B9BD38C3B980 /* Better24Engine */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Better24Engine;
+		};
+		ABD8596C73FE93E6C5A9973A /* Better24Engine */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Better24Engine;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = E2A52930D843E63773B2FAD4 /* Project object */;
+}

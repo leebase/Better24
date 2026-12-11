@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "botanical-salon-face.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
