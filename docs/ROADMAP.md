@@ -25,3 +25,8 @@
 - Bundles all 4 NanoBanana 3 card decks + App Icon, atomic versioned local persistence (`schemaVersion: 1`, max 500 records, corrupt-file recovery), injectable monotonic clocks, and background/mode-switch timer pausing.
 - Tailored portrait **iPhone** UI, dedicated **iPad** landscape/portrait split workspace + **signature 4-sided rotated tabletop multiplayer** (`0°/90°/180°/270°` stations & rotated active-solver pad), and native **Apple Silicon Mac** build (`⌘N`, `⌘Z`, `⌘R`, `⌘⇧H`, `⌘1..4`, hardware keyboard `1–4`, `+−×÷`, `Q/P/Z/M`).
 - Verified via `apple/Better24App/verify_apple_app.sh` across `iPhone 17 Pro`, `iPad mini (A17 Pro)`, and native `macOS (arm64)` Debug & Release builds. *(Physical iPhone/iPad device playtesting and Apple Developer distribution signing remain pending.)*
+
+## Phase 3 — Native Lunduke Computer Operating System (LCOS / Devuan Linux) Edition *(COMPLETED & ACCEPTED — `6a5db96`)*
+- Pure C11 mathematical engine (`linux/src/b24_engine.{h,c}`, guarded internal `__int128`, ASan/UBSan + `0 leaks / 0 bytes` under macOS `leaks`) verified at **`0` byte-for-byte diffs across TypeScript, Swift 6, and C11** on all `208` parity vectors + `31` bot replays.
+- Deterministic stdlib-Python + `djpeg` NanoBanana 3 PNG deck pipeline (`scripts/build_linux_decks.py`) + bounded pure-C RGBA8 PNG codec (`b24_png.{h,c}`, `10,000` CRC-aware ASan/UBSan fuzz inputs clean).
+- Authentic 90's beveled-chrome SDL2 (`dlopen("libSDL2-2.0.so.0")`, ABI >= 2.0.14) frontend with built-in 8×16 VGA font, all 4 NanoBanana 3 decks, Solo/Blitz/vs. Bots/4-Player `Q/P/Z/M` Buzzer, atomic XDG INI + 500-record telemetry persistence, reproducible root-owned `x86_64` tarball (`GLIBC <= 2.29`), and live verification inside `LCOS 1.0.2`.
