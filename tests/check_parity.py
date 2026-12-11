@@ -20,6 +20,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 TS_CLI = ["node", str(ROOT / "packages/engine/bin/parity-cli.mjs")]
 SWIFT_CLI = [str(ROOT / "apple/Better24Engine/.build/release/Better24ParityCLI")]
+C_CLI_BIN = ROOT / "build/b24_parity_cli"
+C_CLI = [str(C_CLI_BIN)]
 
 M = (1 << 63) - 1  # 9223372036854775807
 U64_MASK = (1 << 64) - 1
@@ -898,30 +900,57 @@ def main() -> int:
         print(build.stderr, file=sys.stderr)
         return 1
 
+    # Ensure host-native C11 parity binary is built cleanly (zero SDL or Zig prerequisite)
+    C_CLI_BIN.parent.mkdir(parents=True, exist_ok=True)
+    cc_cmd = [
+        os.environ.get("CC", "cc"),
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        str(ROOT / "linux/src/b24_engine.c"),
+        str(ROOT / "linux/src/b24_parity_cli.c"),
+        "-o",
+        str(C_CLI_BIN),
+    ]
+    c_build = subprocess.run(cc_cmd, capture_output=True, text=True, check=False)
+    if c_build.returncode != 0:
+        print(c_build.stdout)
+        print(c_build.stderr, file=sys.stderr)
+        return 1
+    if "warning:" in c_build.stdout or "warning:" in c_build.stderr:
+        print("C11 parity CLI build produced compiler warnings!", file=sys.stderr)
+        print(c_build.stdout)
+        print(c_build.stderr, file=sys.stderr)
+        return 1
+
     cmds, tags = build_manifest()
     manifest_text = "\n".join(json.dumps(c, ensure_ascii=False) for c in cmds) + "\n"
 
     ts_lines, ts_time = run_cli(TS_CLI, manifest_text)
     swift_lines, swift_time = run_cli(SWIFT_CLI, manifest_text)
+    c_lines, c_time = run_cli(C_CLI, manifest_text)
 
-    if len(ts_lines) != len(cmds) or len(swift_lines) != len(cmds):
+    if len(ts_lines) != len(cmds) or len(swift_lines) != len(cmds) or len(c_lines) != len(cmds):
         print(
-            f"Line count mismatch: expected {len(cmds)}, TS={len(ts_lines)}, Swift={len(swift_lines)}",
+            f"Line count mismatch: expected {len(cmds)}, TS={len(ts_lines)}, Swift={len(swift_lines)}, C11={len(c_lines)}",
             file=sys.stderr,
         )
         return 1
 
-    # 1. Assert 0-diff byte-for-byte canonical JSON parity across EVERY vector
+    # 1. Assert 0-diff byte-for-byte canonical JSON parity across ALL THREE CLIs
     diffs = 0
-    for idx, (ts_line, sw_line) in enumerate(zip(ts_lines, swift_lines)):
-        if ts_line != sw_line:
+    for idx, (ts_line, sw_line, c_line) in enumerate(zip(ts_lines, swift_lines, c_lines)):
+        if ts_line != sw_line or ts_line != c_line:
             diffs += 1
             print(f"DIFF at vector {idx} ({cmds[idx].get('cmd')}):", file=sys.stderr)
             print(f"  TS   : {ts_line[:300]}", file=sys.stderr)
             print(f"  Swift: {sw_line[:300]}", file=sys.stderr)
+            print(f"  C11  : {c_line[:300]}", file=sys.stderr)
             if diffs >= 5:
                 break
-    assert diffs == 0, f"Found {diffs} parity diffs between TS and Swift!"
+    assert diffs == 0, f"Found {diffs} 3-way parity diffs across TS, Swift, and C11!"
 
     parsed = [json.loads(line) for line in ts_lines]
 
@@ -1158,7 +1187,9 @@ def main() -> int:
     replay_manifest = "\n".join(json.dumps(c) for c in replay_cmds) + "\n"
     ts_replays, _ = run_cli(TS_CLI, replay_manifest)
     sw_replays, _ = run_cli(SWIFT_CLI, replay_manifest)
-    assert ts_replays == sw_replays
+    c_replays, _ = run_cli(C_CLI, replay_manifest)
+    assert len(ts_replays) == len(replay_cmds)
+    assert ts_replays == sw_replays == c_replays, "Bot replay mismatch across TS, Swift, and C11!"
     for line in ts_replays:
         steps = json.loads(line)["steps"]
         assert steps[-1]["ok"] is True
@@ -1212,9 +1243,11 @@ def main() -> int:
                     "ak": ak_hands_checked,
                 },
                 "botReplaysVerified": len(replay_cmds),
+                "implementations": ["typescript", "swift6", "c11"],
                 "timingsSec": {
                     "tsCli": round(ts_time, 4),
                     "swiftCli": round(swift_time, 4),
+                    "c11Cli": round(c_time, 4),
                 },
             },
             indent=2,
