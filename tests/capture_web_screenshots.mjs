@@ -167,27 +167,42 @@ async function main() {
         img.src = '/assets/decks/' + d.faceImage;
         await img.decode();
         const canvas = document.createElement('canvas');
-        canvas.width = 64; canvas.height = 64;
+        canvas.width = 100; canvas.height = 100;
         const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, 64, 64);
-        // Sample center quadrant region (away from outer decorative frame)
-        const px = ctx.getImageData(24, 24, 16, 16).data;
-        let rSum=0, gSum=0, bSum=0, n=px.length/4;
-        for (let i=0; i<px.length; i+=4) { rSum+=px[i]; gSum+=px[i+1]; bSum+=px[i+2]; }
-        const avgFace = [Math.round(rSum/n), Math.round(gSum/n), Math.round(bSum/n)];
-        // Also simulate the 78% / 88% cardBg backing plaque used on numerals and pips
+        ctx.drawImage(img, 0, 0, 100, 100);
+        const avgRegion = (x, y, w, h) => {
+          const px = ctx.getImageData(x, y, w, h).data;
+          let rSum=0, gSum=0, bSum=0, n=px.length/4;
+          for (let i=0; i<px.length; i+=4) { rSum+=px[i]; gSum+=px[i+1]; bSum+=px[i+2]; }
+          return [Math.round(rSum/n), Math.round(gSum/n), Math.round(bSum/n)];
+        };
         const cardBg = hexRgb(d.palette.cardBg);
-        const blend = (a) => [
-          Math.round(cardBg[0]*a + avgFace[0]*(1-a)),
-          Math.round(cardBg[1]*a + avgFace[1]*(1-a)),
-          Math.round(cardBg[2]*a + avgFace[2]*(1-a)),
+        const blendOver = (bg, a) => [
+          Math.round(cardBg[0]*a + bg[0]*(1-a)),
+          Math.round(cardBg[1]*a + bg[1]*(1-a)),
+          Math.round(cardBg[2]*a + bg[2]*(1-a)),
         ];
-        const numeralBg = blend(0.78);
-        const pipBg = blend(0.88);
+        // Sample the 4 actual numeral quadrant regions (top, right, bottom, left) + center pips
+        const quadrantRects = [
+          [34, 12, 32, 28], // q-top
+          [60, 34, 28, 32], // q-right
+          [34, 60, 32, 28], // q-bottom
+          [12, 34, 28, 32], // q-left
+        ];
+        let minPrimary = Infinity;
+        let minRed = Infinity;
+        for (const [x, y, w, h] of quadrantRects) {
+          const qFace = avgRegion(x, y, w, h);
+          const qNumeralBg = blendOver(qFace, 0.78);
+          minPrimary = Math.min(minPrimary, contrast(hexRgb(d.palette.inkPrimary), qNumeralBg));
+          minRed = Math.min(minRed, contrast(hexRgb(d.palette.inkRedAccent), qNumeralBg));
+        }
+        const centerFace = avgRegion(36, 36, 28, 28);
+        const pipBg = blendOver(centerFace, 0.88);
         deckContrasts.push({
           id: d.id,
-          primaryVsFace: Number(contrast(hexRgb(d.palette.inkPrimary), numeralBg).toFixed(2)),
-          redVsFace: Number(contrast(hexRgb(d.palette.inkRedAccent), numeralBg).toFixed(2)),
+          primaryVsFace: Number(minPrimary.toFixed(2)),
+          redVsFace: Number(minRed.toFixed(2)),
           pipVsFace: Number(contrast(hexRgb(d.palette.pipColor), pipBg).toFixed(2)),
         });
       }

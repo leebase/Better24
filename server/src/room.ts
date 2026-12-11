@@ -37,9 +37,11 @@ export interface RoomConfig {
 
 export interface RoomTuning {
   readonly maxRooms: number;
+  readonly maxActiveRoomsPerIp: number;
   readonly maxSeatsPerRoom: number;
   readonly maxOutboundBufferedBytes: number;
   readonly idleRoomTimeoutMs: number;
+  readonly emptyRoomIdleMs: number;
   readonly resumeTokenTtlMs: number;
   readonly defaultShotClockMs: number;
   readonly defaultRoundIdleMs: number;
@@ -49,9 +51,11 @@ export interface RoomTuning {
 
 export const DEFAULT_ROOM_TUNING: RoomTuning = {
   maxRooms: 50,
+  maxActiveRoomsPerIp: 3,
   maxSeatsPerRoom: 8,
   maxOutboundBufferedBytes: 65_536,
   idleRoomTimeoutMs: 15 * 60 * 1000,
+  emptyRoomIdleMs: 60_000,
   resumeTokenTtlMs: 24 * 60 * 60 * 1000,
   defaultShotClockMs: 15_000,
   defaultRoundIdleMs: 60_000,
@@ -132,9 +136,12 @@ function timingSafeEqualStr(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+const NICKNAME_STRIP_RE =
+  /[\u0000-\u001F\u007F\u0080-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+
 function sanitizeNickname(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, "").trim();
+  const cleaned = raw.replace(NICKNAME_STRIP_RE, "").trim();
   if (cleaned.length < 1 || cleaned.length > 24) return null;
   return cleaned;
 }
@@ -163,6 +170,7 @@ function sendJsonSafe(ws: WebSocket | null, payload: unknown, maxBufferedBytes: 
 export class GameRoom {
   readonly roomInstanceId: string;
   readonly roomCode: string;
+  readonly creatorIp: string;
   private readonly inviteSecret: string;
   readonly config: RoomConfig;
   private readonly tuning: RoomTuning;
@@ -180,17 +188,19 @@ export class GameRoom {
   private currentHand: DealtRoundHand | null = null;
   private roundDeadlineNs: bigint | null = null;
   private revealDeadlineNs: bigint | null = null;
+  private hostGraceDeadlineNs: bigint | null = null;
+  private emptySinceNs: bigint | null;
   private nextClaimId = 1;
   private claim: ActiveClaim | null = null;
   private readonly forfeitedSeatIds = new Set<string>();
   private lastRoundResult: RoundResult | null = null;
   private lastProgressNs: bigint;
   private timerHandle: NodeJS.Timeout | null = null;
-  private hostOfflineTimer: NodeJS.Timeout | null = null;
   private destroyed = false;
 
   constructor(params: {
     roomCode: string;
+    creatorIp: string;
     config: RoomConfig;
     tuning: RoomTuning;
     nowNs: bigint;
@@ -198,10 +208,12 @@ export class GameRoom {
   }) {
     this.roomInstanceId = crypto.randomUUID();
     this.roomCode = params.roomCode;
+    this.creatorIp = params.creatorIp;
     this.inviteSecret = generateToken(16);
     this.config = params.config;
     this.tuning = params.tuning;
     this.lastProgressNs = params.nowNs;
+    this.emptySinceNs = params.nowNs;
     this.onRoomEmptyOrEvicted = params.onRoomEmptyOrEvicted;
   }
 
@@ -209,10 +221,26 @@ export class GameRoom {
     return this.lastProgressNs;
   }
 
+  getEmptySinceNs(): bigint | null {
+    return this.emptySinceNs;
+  }
+
+  getSeatTableSize(): number {
+    return this.seats.size;
+  }
+
   getActiveSeatCount(): number {
     let cnt = 0;
     for (const s of this.seats.values()) {
       if (!s.left) cnt++;
+    }
+    return cnt;
+  }
+
+  getConnectedSeatCount(): number {
+    let cnt = 0;
+    for (const s of this.seats.values()) {
+      if (!s.left && s.connected) cnt++;
     }
     return cnt;
   }
@@ -232,18 +260,10 @@ export class GameRoom {
     }
   }
 
-  private clearHostOfflineTimer(): void {
-    if (this.hostOfflineTimer !== null) {
-      clearTimeout(this.hostOfflineTimer);
-      this.hostOfflineTimer = null;
-    }
-  }
-
   destroy(closeCode = 4008, closeReason = "Room closed"): void {
     if (this.destroyed) return;
     this.destroyed = true;
     this.clearTimer();
-    this.clearHostOfflineTimer();
     for (const seat of this.seats.values()) {
       if (seat.ws) {
         try {
@@ -283,6 +303,10 @@ export class GameRoom {
       consider(this.revealDeadlineNs);
     }
 
+    if (this.hostGraceDeadlineNs !== null && this.getConnectedSeatCount() > 0) {
+      consider(this.hostGraceDeadlineNs);
+    }
+
     if (earliestNs === null) return;
     const delayMs = Math.max(1, nsToRemainingMs(nowNs, earliestNs));
     this.timerHandle = setTimeout(() => {
@@ -302,6 +326,17 @@ export class GameRoom {
   syncDeadlines(nowNs: bigint): boolean {
     if (this.destroyed) return false;
     let changed = false;
+
+    if (this.hostGraceDeadlineNs !== null && nowNs >= this.hostGraceDeadlineNs) {
+      const currentHost = this.seats.get(this.hostSeatId);
+      if (!currentHost || currentHost.left || !currentHost.connected) {
+        if (this.promoteHostIfNeeded()) {
+          changed = true;
+        }
+      } else {
+        this.hostGraceDeadlineNs = null;
+      }
+    }
 
     if (this.phase === "playing") {
       if (this.claim) {
@@ -330,16 +365,6 @@ export class GameRoom {
     }
 
     return changed;
-  }
-
-  private getEligibleSeatIds(): string[] {
-    const out: string[] = [];
-    for (const s of this.seats.values()) {
-      if (!s.left && s.connected) {
-        out.push(s.seatId);
-      }
-    }
-    return out;
   }
 
   private allActiveSeatsForfeited(): boolean {
@@ -451,19 +476,50 @@ export class GameRoom {
     }
   }
 
-  private promoteHostIfNeeded(): void {
+  private promoteHostIfNeeded(): boolean {
     const currentHost = this.seats.get(this.hostSeatId);
-    if (currentHost && !currentHost.left && currentHost.connected) return;
+    if (currentHost && !currentHost.left && currentHost.connected) {
+      this.hostGraceDeadlineNs = null;
+      return false;
+    }
     for (const s of this.seats.values()) {
       if (!s.left && s.connected) {
+        const changed = this.hostSeatId !== s.seatId;
         this.hostSeatId = s.seatId;
-        return;
+        this.hostGraceDeadlineNs = null;
+        return changed;
       }
     }
     for (const s of this.seats.values()) {
       if (!s.left) {
+        const changed = this.hostSeatId !== s.seatId;
         this.hostSeatId = s.seatId;
-        return;
+        return changed;
+      }
+    }
+    const hadHost = this.hostSeatId !== "";
+    this.hostSeatId = "";
+    return hadHost;
+  }
+
+  private ensureHostHandoverOnConnect(nowNs: bigint): void {
+    const currentHost = this.seats.get(this.hostSeatId);
+    if (!currentHost || currentHost.left || !currentHost.connected) {
+      if (this.hostGraceDeadlineNs === null || nowNs >= this.hostGraceDeadlineNs) {
+        this.promoteHostIfNeeded();
+      }
+    } else {
+      this.hostGraceDeadlineNs = null;
+    }
+  }
+
+  private pruneSeatTableIfNeeded(nowMs: number): void {
+    const maxSeatRecords = 2 * this.tuning.maxSeatsPerRoom;
+    if (this.seats.size < maxSeatRecords) return;
+    for (const [id, existing] of this.seats.entries()) {
+      if (existing.left || (!existing.connected && nowMs > existing.resumeExpiresAtMs)) {
+        this.seats.delete(id);
+        this.forfeitedSeatIds.delete(id);
       }
     }
   }
@@ -471,7 +527,6 @@ export class GameRoom {
   // --- Join & Resume ---
 
   addSeat(ws: WebSocket, rawNickname: unknown, nowNs: bigint, includeSecret: boolean): { ok: true; seatId: string } | { ok: false; code: string; message: string } {
-    this.syncDeadlines(nowNs);
     const nickname = sanitizeNickname(rawNickname);
     if (!nickname) {
       return { ok: false, code: "INVALID_NICKNAME", message: "Nickname must be 1..24 characters" };
@@ -479,10 +534,15 @@ export class GameRoom {
     if (this.getActiveSeatCount() >= this.tuning.maxSeatsPerRoom) {
       return { ok: false, code: "ROOM_FULL", message: "Room is full" };
     }
+    const nowMs = Date.now();
+    this.pruneSeatTableIfNeeded(nowMs);
+    if (this.seats.size >= 2 * this.tuning.maxSeatsPerRoom) {
+      return { ok: false, code: "ROOM_FULL", message: "Room seat capacity reached" };
+    }
 
     const seatId = `seat-${this.nextSeatSeq++}`;
     const resumeToken = generateToken(24);
-    const resumeExpiresAtMs = Date.now() + this.tuning.resumeTokenTtlMs;
+    const resumeExpiresAtMs = nowMs + this.tuning.resumeTokenTtlMs;
 
     const seat: SeatState = {
       seatId,
@@ -501,10 +561,14 @@ export class GameRoom {
       cmdDedup: new Map(),
     };
     this.seats.set(seatId, seat);
+    this.emptySinceNs = null;
     if (!this.hostSeatId) {
       this.hostSeatId = seatId;
+      this.hostGraceDeadlineNs = null;
+    } else {
+      this.ensureHostHandoverOnConnect(nowNs);
     }
-    this.markProgress(nowNs);
+    this.syncDeadlines(nowNs);
 
     sendJsonSafe(
       ws,
@@ -531,7 +595,6 @@ export class GameRoom {
     params: { roomInstanceId: string; seatId: string; resumeToken: string },
     nowNs: bigint,
   ): { ok: true; seatId: string } | { ok: false; code: string; message: string } {
-    this.syncDeadlines(nowNs);
     if (params.roomInstanceId !== this.roomInstanceId) {
       return { ok: false, code: "INVALID_SESSION", message: "Room instance mismatch" };
     }
@@ -547,6 +610,7 @@ export class GameRoom {
     seat.connectionGen += 1;
     seat.ws = ws;
     seat.connected = true;
+    this.emptySinceNs = null;
 
     if (oldWs && oldWs !== ws) {
       try {
@@ -564,8 +628,11 @@ export class GameRoom {
       this.claim.graceDeadlineNs = null;
     }
     if (this.hostSeatId === seat.seatId) {
-      this.clearHostOfflineTimer();
+      this.hostGraceDeadlineNs = null;
+    } else {
+      this.ensureHostHandoverOnConnect(nowNs);
     }
+    this.syncDeadlines(nowNs);
 
     sendJsonSafe(
       ws,
@@ -595,6 +662,9 @@ export class GameRoom {
     }
     seat.ws = null;
     seat.connected = false;
+    if (this.getConnectedSeatCount() === 0 && this.emptySinceNs === null) {
+      this.emptySinceNs = nowNs;
+    }
     this.syncDeadlines(nowNs);
 
     if (this.phase === "playing" && this.claim && this.claim.seatId === seatId) {
@@ -607,17 +677,11 @@ export class GameRoom {
       }
     }
 
-    if (this.hostSeatId === seatId && this.getEligibleSeatIds().length > 0) {
-      this.clearHostOfflineTimer();
-      this.hostOfflineTimer = setTimeout(() => {
-        if (this.destroyed) return;
-        const host = this.seats.get(this.hostSeatId);
-        if (host && !host.connected) {
-          this.promoteHostIfNeeded();
-          this.broadcastSnapshots(process.hrtime.bigint());
-        }
-      }, this.config.reconnectGraceMs);
-      this.hostOfflineTimer.unref?.();
+    if (this.hostSeatId === seatId) {
+      this.hostGraceDeadlineNs = nowNs + msToNs(this.config.reconnectGraceMs);
+      if (nowNs >= this.hostGraceDeadlineNs) {
+        this.promoteHostIfNeeded();
+      }
     }
 
     this.broadcastSnapshots(nowNs);
@@ -696,12 +760,32 @@ export class GameRoom {
       seat.left = true;
       seat.connected = false;
       seat.ws = null;
-      if (this.phase === "playing" && this.claim && this.claim.seatId === seatId) {
-        this.forfeitClaimingSeat(nowNs);
+      this.seats.delete(seatId);
+      this.forfeitedSeatIds.delete(seatId);
+      if (this.phase === "playing") {
+        if (this.claim && this.claim.seatId === seatId) {
+          this.claim = null;
+        }
+        if (this.allActiveSeatsForfeited()) {
+          this.finishRound({
+            nowNs,
+            outcome: "all_forfeited",
+            winnerSeatId: null,
+            winningExpr: null,
+          });
+        }
       }
       if (this.hostSeatId === seatId) {
-        this.clearHostOfflineTimer();
+        this.hostSeatId = "";
+        this.hostGraceDeadlineNs = null;
         this.promoteHostIfNeeded();
+        const newHost = this.seats.get(this.hostSeatId);
+        if (!newHost || !newHost.connected) {
+          this.hostGraceDeadlineNs = nowNs;
+        }
+      }
+      if (this.getConnectedSeatCount() === 0 && this.emptySinceNs === null) {
+        this.emptySinceNs = nowNs;
       }
       try {
         ws.close(1000, "Left room");
@@ -713,7 +797,7 @@ export class GameRoom {
         this.onRoomEmptyOrEvicted(this.roomCode);
         return;
       }
-      this.markProgress(nowNs);
+      // Note: leave_room intentionally does NOT call markProgress(nowNs) so join/leave churn cannot prevent idle eviction.
       this.broadcastSnapshots(nowNs);
       this.scheduleNextDeadline(nowNs);
       return;
@@ -1035,7 +1119,24 @@ export class RoomManager {
     this.tuning = { ...DEFAULT_ROOM_TUNING, ...tuning };
   }
 
-  createRoom(rawConfig: unknown, nowNs: bigint): { ok: true; room: GameRoom } | { ok: false; code: string; message: string } {
+  countActiveRoomsForIp(clientIp: string): number {
+    let cnt = 0;
+    for (const room of this.rooms.values()) {
+      if (room.creatorIp === clientIp) cnt += 1;
+    }
+    return cnt;
+  }
+
+  createRoom(
+    rawConfig: unknown,
+    nowNs: bigint,
+    clientIp = "0.0.0.0",
+  ): { ok: true; room: GameRoom } | { ok: false; code: string; message: string } {
+    // Always reclaim expired idle/abandoned rooms before enforcing slot caps.
+    this.evictIdleRooms(nowNs);
+    if (this.countActiveRoomsForIp(clientIp) >= this.tuning.maxActiveRoomsPerIp) {
+      return { ok: false, code: "TOO_MANY_ROOMS", message: "Maximum active rooms per IP reached" };
+    }
     if (this.rooms.size >= this.tuning.maxRooms) {
       return { ok: false, code: "SERVER_FULL", message: "Maximum concurrent rooms reached" };
     }
@@ -1084,6 +1185,7 @@ export class RoomManager {
     const roomCode = generateRoomCode(this.rooms);
     const room = new GameRoom({
       roomCode,
+      creatorIp: clientIp,
       config: {
         deckType,
         mode,
@@ -1110,10 +1212,17 @@ export class RoomManager {
 
   evictIdleRooms(nowNs: bigint): number {
     const idleTimeoutNs = msToNs(this.tuning.idleRoomTimeoutMs);
+    const emptyIdleNs = msToNs(this.tuning.emptyRoomIdleMs);
     let evicted = 0;
     for (const [code, room] of Array.from(this.rooms.entries())) {
-      if (nowNs - room.getLastProgressNs() >= idleTimeoutNs) {
-        room.destroy(4008, "Room idle timeout");
+      const idleExpired = nowNs - room.getLastProgressNs() >= idleTimeoutNs;
+      const emptySince = room.getEmptySinceNs();
+      const emptyExpired =
+        room.getConnectedSeatCount() === 0 &&
+        emptySince !== null &&
+        nowNs - emptySince >= emptyIdleNs;
+      if (idleExpired || emptyExpired) {
+        room.destroy(4008, emptyExpired && !idleExpired ? "Room abandoned timeout" : "Room idle timeout");
         this.rooms.delete(code);
         evicted += 1;
       }

@@ -120,9 +120,12 @@ export class FriendsWsClient {
   private cmdSeq = 0;
   private readonly callbacks: RoomClientCallbacks;
   private inviteSecretCache: string | null = null;
+  private heartbeatTimer: number | null = null;
+  private readonly heartbeatIntervalMs: number;
 
-  constructor(callbacks: RoomClientCallbacks) {
+  constructor(callbacks: RoomClientCallbacks, heartbeatIntervalMs = 25_000) {
     this.callbacks = callbacks;
+    this.heartbeatIntervalMs = heartbeatIntervalMs;
   }
 
   private nextCmdId(): string {
@@ -143,7 +146,26 @@ export class FriendsWsClient {
     return this.ws !== null && this.ws.readyState === WebSocket.OPEN;
   }
 
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer !== null) {
+      window.clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  private startHeartbeat(ws: WebSocket): void {
+    this.stopHeartbeat();
+    this.heartbeatTimer = window.setInterval(() => {
+      if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) {
+        this.stopHeartbeat();
+        return;
+      }
+      ws.send(JSON.stringify({ v: 1, type: "ping", ts: Date.now() }));
+    }, this.heartbeatIntervalMs);
+  }
+
   disconnect(): void {
+    this.stopHeartbeat();
     if (this.ws) {
       try {
         this.ws.close(1000, "Client disconnect");
@@ -165,6 +187,7 @@ export class FriendsWsClient {
       if (this.ws !== ws) return;
       this.callbacks.onStatusChange("connected");
       ws.send(JSON.stringify(firstMsg));
+      this.startHeartbeat(ws);
     });
 
     ws.addEventListener("message", (ev) => {
@@ -176,6 +199,9 @@ export class FriendsWsClient {
         return;
       }
       if (parsed["v"] !== 1) return;
+      if (parsed["type"] === "pong") {
+        return;
+      }
       if (parsed["type"] === "welcome") {
         const w = parsed as unknown as WelcomePayload;
         if (w.inviteSecret) {
@@ -198,6 +224,7 @@ export class FriendsWsClient {
 
     ws.addEventListener("close", () => {
       if (this.ws !== ws) return;
+      this.stopHeartbeat();
       this.ws = null;
       this.callbacks.onStatusChange("disconnected");
     });

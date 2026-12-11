@@ -217,7 +217,7 @@ class Better24App {
         this.setBanner("error", `${err.code}: ${err.message}`);
         if (this.mode === "friends") this.renderStage();
       },
-    });
+    }, 25_000);
 
     this.buildShell();
     this.dealSoloDeck(randomU64String());

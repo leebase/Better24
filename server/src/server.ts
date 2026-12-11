@@ -30,11 +30,13 @@ export interface ServerOptions {
   readonly roomCreateRefillPerSec?: number;
   readonly msgBurstCapacity?: number;
   readonly msgBurstRefillPerSec?: number;
+  readonly heartbeatIntervalMs?: number;
   readonly roomTuning?: Partial<RoomTuning>;
 }
 
 interface SocketSession {
   readonly clientIp: string;
+  isAlive: boolean;
   joined: boolean;
   roomCode: string | null;
   seatId: string | null;
@@ -108,6 +110,7 @@ export function createBetter24Server(opts: ServerOptions = {}) {
   });
 
   const allSockets = new Set<WebSocket>();
+  const socketSessions = new Map<WebSocket, SocketSession>();
   const preJoinSockets = new Set<WebSocket>();
   let boundPort = port;
 
@@ -234,16 +237,51 @@ export function createBetter24Server(opts: ServerOptions = {}) {
         ? "public, max-age=31536000, immutable"
         : "public, max-age=86400";
 
-    writeHttpHeaders(res, {
-      "Content-Type": contentType,
-      "Cache-Control": cacheControl,
-    });
-    res.statusCode = 200;
     if (method === "HEAD") {
-      res.end();
+      fs.access(realFile, fs.constants.R_OK, (err) => {
+        if (err) {
+          writeHttpHeaders(res, {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+          });
+          res.statusCode = 500;
+          res.end();
+          return;
+        }
+        writeHttpHeaders(res, {
+          "Content-Type": contentType,
+          "Cache-Control": cacheControl,
+        });
+        res.statusCode = 200;
+        res.end();
+      });
       return;
     }
-    fs.createReadStream(realFile).pipe(res);
+
+    const stream = fs.createReadStream(realFile);
+    stream.on("error", () => {
+      if (!res.headersSent) {
+        writeHttpHeaders(res, {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+        });
+        res.statusCode = 500;
+        res.end("Internal Server Error");
+      } else {
+        res.destroy();
+      }
+    });
+    res.on("close", () => {
+      stream.destroy();
+    });
+    stream.on("open", () => {
+      writeHttpHeaders(res, {
+        "Content-Type": contentType,
+        "Cache-Control": cacheControl,
+      });
+      res.statusCode = 200;
+      stream.pipe(res);
+    });
   }
 
   const httpServer = http.createServer({ maxHeaderSize: 8192 }, handleHttpRequest);
@@ -285,11 +323,17 @@ export function createBetter24Server(opts: ServerOptions = {}) {
 
       const session: SocketSession = {
         clientIp,
+        isAlive: true,
         joined: false,
         roomCode: null,
         seatId: null,
         preJoinTimer: null,
       };
+      socketSessions.set(ws, session);
+
+      ws.on("pong", () => {
+        session.isAlive = true;
+      });
 
       session.preJoinTimer = setTimeout(() => {
         if (!session.joined && ws.readyState === 1) {
@@ -343,7 +387,7 @@ export function createBetter24Server(opts: ServerOptions = {}) {
               sendErrorWs(ws, "RATE_LIMITED", "Room creation rate limit exceeded", cmdId);
               return;
             }
-            const created = roomManager.createRoom(obj["config"], nowNs);
+            const created = roomManager.createRoom(obj["config"], nowNs, session.clientIp);
             if (!created.ok) {
               sendErrorWs(ws, created.code, created.message, cmdId);
               return;
@@ -431,6 +475,7 @@ export function createBetter24Server(opts: ServerOptions = {}) {
 
       ws.on("close", () => {
         allSockets.delete(ws);
+        socketSessions.delete(ws);
         preJoinSockets.delete(ws);
         if (session.preJoinTimer) {
           clearTimeout(session.preJoinTimer);
@@ -450,11 +495,42 @@ export function createBetter24Server(opts: ServerOptions = {}) {
     });
   });
 
-  const idleIntervalMs = Math.min(10_000, Math.max(25, Math.floor((opts.roomTuning?.idleRoomTimeoutMs ?? DEFAULT_ROOM_TUNING.idleRoomTimeoutMs) / 2)));
+  const minRoomTimeoutMs = Math.min(
+    opts.roomTuning?.idleRoomTimeoutMs ?? DEFAULT_ROOM_TUNING.idleRoomTimeoutMs,
+    opts.roomTuning?.emptyRoomIdleMs ?? DEFAULT_ROOM_TUNING.emptyRoomIdleMs,
+  );
+  const idleIntervalMs = Math.min(10_000, Math.max(25, Math.floor(minRoomTimeoutMs / 2)));
   const idleSweepTimer = setInterval(() => {
     roomManager.evictIdleRooms(process.hrtime.bigint());
   }, idleIntervalMs);
   idleSweepTimer.unref?.();
+
+  const heartbeatIntervalMs = opts.heartbeatIntervalMs ?? 25_000;
+  const heartbeatTimer = setInterval(() => {
+    for (const [ws, session] of socketSessions) {
+      if (!session.isAlive) {
+        try {
+          ws.terminate();
+        } catch {
+          // Ignore termination errors.
+        }
+        continue;
+      }
+      session.isAlive = false;
+      if (ws.readyState === 1) {
+        try {
+          ws.ping();
+        } catch {
+          try {
+            ws.terminate();
+          } catch {
+            // Ignore.
+          }
+        }
+      }
+    }
+  }, heartbeatIntervalMs);
+  heartbeatTimer.unref?.();
 
   return {
     httpServer,
@@ -477,6 +553,7 @@ export function createBetter24Server(opts: ServerOptions = {}) {
     },
     async close(): Promise<void> {
       clearInterval(idleSweepTimer);
+      clearInterval(heartbeatTimer);
       roomManager.destroyAll();
       for (const ws of allSockets) {
         try {
@@ -486,6 +563,7 @@ export function createBetter24Server(opts: ServerOptions = {}) {
         }
       }
       allSockets.clear();
+      socketSessions.clear();
       preJoinSockets.clear();
       await new Promise<void>((resolve) => {
         wss.close(() => {

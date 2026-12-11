@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,9 +87,24 @@ function better24AssetsPlugin() {
         new Set(["/", "/index.html", "/manifest.webmanifest", ...bundleUrls, ...deckUrls]),
       );
 
+      const hasher = crypto.createHash("sha256");
+      for (const urlPath of [...precacheUrls].sort()) {
+        hasher.update(urlPath);
+        const diskPath =
+          urlPath === "/"
+            ? path.join(distDir, "index.html")
+            : path.join(distDir, urlPath.replace(/^\/+/, ""));
+        if (fs.existsSync(diskPath) && fs.statSync(diskPath).isFile()) {
+          hasher.update(fs.readFileSync(diskPath));
+        }
+      }
+      const buildHash = hasher.digest("hex").slice(0, 12);
+
       const swSource = `// Better24 PWA Service Worker (static assets only)
-const CACHE_NAME = "better24-static-v1";
+const CACHE_NAME = "better24-static-${buildHash}";
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};
+const PRECACHE_SET = new Set(PRECACHE_URLS);
+const STATIC_ASSET_RE = /\\.(?:html|js|css|json|webmanifest|png|jpe?g|svg|ico)$/i;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -109,8 +125,9 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  // Strictly exclude WebSocket, healthcheck, and dynamic endpoints from SW cache.
+  // Strictly exclude WebSocket, healthcheck, dynamic endpoints, and query-string requests from SW cache.
   if (
+    url.search !== "" ||
     url.pathname === "/ws" ||
     url.pathname.startsWith("/ws/") ||
     url.pathname === "/healthz" ||
@@ -118,13 +135,19 @@ self.addEventListener("fetch", (event) => {
   ) {
     return;
   }
+  const isCleanStaticPath =
+    PRECACHE_SET.has(url.pathname) ||
+    (url.pathname.startsWith("/assets/") && STATIC_ASSET_RE.test(url.pathname));
+  if (!isCleanStaticPath) {
+    return;
+  }
   event.respondWith(
-    caches.match(req).then((cached) => {
+    caches.match(url.pathname).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((resp) => {
         if (resp.ok && resp.type === "basic") {
           const clone = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, clone)).catch(() => {});
         }
         return resp;
       });

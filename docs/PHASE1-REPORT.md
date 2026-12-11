@@ -55,14 +55,30 @@ All seven non-blocking Phase 0 findings were closed across `docs/ENGINE-CONTRACT
 
 ---
 
-## 5. Verification Results & Screenshots
+## 5. Remediation Round 1 (`B1–B3` & Polish Hardening)
+
+Following Opus 5.5 High's Phase 1 review, all 3 blocking defects and 5 polish items were resolved and regression-tested:
+
+- **B1 — Bounded Room Seat Table (`server/src/room.ts`):** `leave_room` cleanly removes departed seats from `room.seats` (and `forfeitedSeatIds`), `addSeat` enforces a hard `2 * maxSeatsPerRoom` seat-record cap with stale-seat pruning, and join/leave churn no longer resets `lastProgressNs` (preserving idle-room eviction). Verified with `110` join→leave cycles (`room.seats.size <= 2 * maxSeatsPerRoom`) plus active-churn idle eviction.
+- **B2 — Host Handover on Disconnect/Resume/Join (`server/src/room.ts`):** Unified host grace tracking (`hostGraceDeadlineNs`) inside `syncDeadlines` and `scheduleNextDeadline`, and added `ensureHostHandoverOnConnect` in both `addSeat` and `resumeSeat` so a disconnected host is replaced after grace (or immediately if grace has already elapsed) even when nobody else was connected when the host dropped. Verified via exact regression (`A` hosts, `B` joins → `B` disconnects → `A` disconnects → `B` resumes, waits past grace, becomes host, and `start_game` succeeds) plus post-grace `join_room` takeover.
+- **B3 — Per-IP Room Cap & Short Empty-Room Eviction (`server/src/room.ts`, `server/src/server.ts`):** Added `maxActiveRoomsPerIp` (default `3`, returning `TOO_MANY_ROOMS`) and `emptyRoomIdleMs` (default `60_000` when `connectedCount === 0`, checked on periodic sweep and at the start of `createRoom`). Verified via a 205-step (`2400s`) deterministic fake-clock test at maximum rate-limited cadence proving `rooms.size <= 3 < 50` and a second IP always succeeds, plus live WebSocket `TOO_MANY_ROOMS` and empty-room reclamation checks.
+- **Polish Hardening:**
+  - **WebSocket Heartbeat (`server/src/server.ts`, `web/src/ws-client.ts`, `web/src/main.ts`):** Added server-side protocol `ping`/`pong` keepalive (`25s`) terminating unresponsive half-open sockets and client-side `25s` JSON `ping` keepalive while keeping idle-room wall-clock eviction (`4008`) independent of pings.
+  - **File Stream Error Handling (`server/src/server.ts`):** Attached `.on("error", ...)`, `.on("open", ...)`, and `res.on("close", ...)` to `fs.createReadStream` (plus `fs.access` on `HEAD`) so filesystem read errors return HTTP `500` cleanly without crashing Node.
+  - **Nickname Sanitization (`server/src/room.ts`):** Stripped Unicode bidi controls (`\u202A-\u202E`, `\u2066-\u2069`, `\u200E-\u200F`), zero-width chars (`\u200B-\u200D`, `\uFEFF`), and C0/C1 controls.
+  - **Service Worker Cache Versioning (`web/vite.config.mjs`):** Versioned `CACHE_NAME` by SHA-256 build hash (`better24-static-d87e7ce132d0`), excluded query-string requests (`url.search !== ""`), and restricted caching to clean static asset paths.
+  - **4-Quadrant Contrast Sampling (`tests/capture_web_screenshots.mjs`):** Updated contrast sampling to evaluate all 4 actual numeral quadrant regions (`top`, `right`, `bottom`, `left`) plus the center difficulty pips region.
+
+---
+
+## 6. Verification Results & Screenshots
 
 All automated gates passed with exit code `0`:
 - `make test-all`: TS engine `10/10`, Swift 6 `7/7` (`0` warnings), Python parity oracle `196` vectors (`0` diffs across all 495 Classic hands, 1,297 canonical solutions, hint tiers 1–3, 207 Playing-Card hands, 60 bot decisions, and 31 reducer replays).
-- `make build-web && make test-web`: Vite production bundle built cleanly (`dist/index.html` 0.85 kB, CSS 13.51 kB, JS 71.05 kB); `4/4` shared deck contract tests passed.
-- `make test-server`: `8/8` server security, Claim-and-Lock, Simultaneous Race, reconnect, rate-limit, and idle-eviction tests passed.
+- `make build-web && make test-web`: Vite production bundle built cleanly (`dist/index.html` 0.85 kB, CSS 13.51 kB, JS 71.58 kB); `4/4` shared deck contract tests passed.
+- `make test-server`: `12/12` server security, Claim-and-Lock, Simultaneous Race, reconnect, rate-limit, idle-eviction, B1–B3, heartbeat, stream-error, and bidi-sanitization tests passed.
 - `make test-docker`: Built and started `docker/docker-compose.yml` (`better24-p1-test`), verified UID/GID `10001:10001`, read-only rootfs write failure, zero mounts, `cap_drop: ["ALL"]`, `no-new-privileges:true`, loopback `127.0.0.1:8024`, strict security headers, live 2-client WS Claim-and-Lock + Simultaneous Race + reconnect + spoofed `X-Real-IP` rate limit, **and** live `nginx:alpine` reverse-proxy WS verification.
-- Headless Chrome (`412x915` mobile viewport, `tests/capture_web_screenshots.mjs`): Verified `0` runtime errors, `0` horizontal overflow, WCAG 2.2 AA contrast ratios against composited `face.jpg` pixels across all 4 decks (`>= 11.68:1` primary, `>= 5.14:1` red accent, `>= 4.54:1` pips), and captured:
+- Headless Chrome (`412x915` mobile viewport, `tests/capture_web_screenshots.mjs`): Verified `0` runtime errors, `0` horizontal overflow, WCAG 2.2 AA contrast ratios across all 4 numeral quadrants + center pips on composited `face.jpg` pixels across all 4 decks (`>= 11.78:1` primary, `>= 5.18:1` red accent, `>= 4.55:1` pips), and captured:
   - `build/smoke-web/mobile_solo.png`
   - `build/smoke-web/mobile_retro_teal.png`
   - `build/smoke-web/tabletop_4corner.png`
@@ -70,7 +86,7 @@ All automated gates passed with exit code `0`:
 
 ---
 
-## 6. Dependency & License Audit
+## 7. Dependency & License Audit
 
 All npm dependencies are strictly permissive (`Apache-2.0`, `MIT`, `ISC`, `BSD-3-Clause` only) with **0** vulnerabilities in `npm audit` across every workspace:
 
