@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+.build/
+.swiftpm/
+*.xcodeproj/xcuserdata/
+.DS_Store
+__pycache__/
+*.pyc
+coverage/
+.env
+.env.*
