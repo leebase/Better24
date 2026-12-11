@@ -617,12 +617,24 @@ static RectHit op_btn_rect(int op_idx) {
 }
 
 static RectHit act_btn_rect(int act_idx) {
-    /* 0:Undo, 1:Reset, 2:Hint, 3:NoSol, 4:TypeExpr, 5:Skip */
+    /* 0:Undo, 1:Reset, 2:Hint, 3:NoSol, 4:TypeExpr, 5:Skip/Next */
     int row = act_idx / 3;
     int col = act_idx % 3;
     int w = 60;
     int gap = 5;
     return (RectHit){RIGHT_X + 252 + col * (w + gap), RIGHT_Y + 236 + row * 24, w, 21};
+}
+
+static bool can_advance_next(const B24GameSession *session) {
+    if (!session || !session->card_completed) return false;
+    if (session->mode == B24_MODE_BLITZ && session->blitz_finished) return false;
+    if (session->mode == B24_MODE_BUZZER_4P && session->match_over) return false;
+    return true;
+}
+
+static RectHit next_well_btn_rect(const B24GameSession *session) {
+    int well_h = (session && session->mode == B24_MODE_BUZZER_4P) ? 214 : 262;
+    return (RectHit){RIGHT_X + RIGHT_W - 22 - 122, RIGHT_Y + 292 + well_h - 34, 122, 26};
 }
 
 static RectHit buzzer_btn_rect(int seat) {
@@ -953,14 +965,14 @@ static void render_modal(B24RetroUI *ui, const B24GameSession *session) {
         draw_text_ex(ui, "Keyboard Shortcuts:", mx + 20, my + 48, 1, COL_NAVY, true, 0.0);
         draw_text_ex(ui, "1-4: Select Tile     + - * /: Select Operator", mx + 20, my + 74, 1, COL_BLACK, false, 0.0);
         draw_text_ex(ui, "Z / Backspace: Undo  R: Reset Hand    H: Hint", mx + 20, my + 98, 1, COL_BLACK, false, 0.0);
-        draw_text_ex(ui, "N: Claim No Solution S: Skip Hand     Ctrl+N: New Deal", mx + 20, my + 122, 1, COL_BLACK, false, 0.0);
-        draw_text_ex(ui, "Ctrl+E: Type Expr    Ctrl+I: Stats    Ctrl+Q: Quit", mx + 20, my + 146, 1, COL_BLACK, false, 0.0);
-        draw_text_ex(ui, "4-Player Buzzer: Q (P1), P (P2), Z (P3), M (P4)", mx + 20, my + 174, 1, COL_BLACK, false, 0.0);
+        draw_text_ex(ui, "N: Claim No Solution S: Skip Hand     Enter: Next Card", mx + 20, my + 122, 1, COL_BLACK, false, 0.0);
+        draw_text_ex(ui, "Ctrl+N: New Deal     Ctrl+E: Type Expr Ctrl+I: Stats", mx + 20, my + 146, 1, COL_BLACK, false, 0.0);
+        draw_text_ex(ui, "Ctrl+Q: Quit         4P Buzzer: Q(P1) P(P2) Z(P3) M(P4)", mx + 20, my + 174, 1, COL_BLACK, false, 0.0);
         draw_button(ui, mx + mw - 104, my + mh - 42, 88, 28, "OK", false, true, COL_CHROME);
     }
 }
 
-static void render_open_menu(B24RetroUI *ui) {
+static void render_open_menu(B24RetroUI *ui, const B24GameSession *session) {
     if (ui->open_menu == B24_MENU_NONE) return;
     RectHit tab = menu_tab_rect((int)ui->open_menu);
     int x = tab.x;
@@ -978,9 +990,10 @@ static void render_open_menu(B24RetroUI *ui) {
         memcpy(items, g, sizeof(g));
         count = 9;
     } else if (ui->open_menu == B24_MENU_ACTION) {
-        static const char *a[6] = {
+        const char *a[6] = {
             "Undo (Z)", "Reset Hand (R)", "Reveal Hint (H)",
-            "Type Expression (^E)", "Claim No Solution (N)", "Skip Hand (S)"
+            "Type Expression (^E)", "Claim No Solution (N)",
+            can_advance_next(session) ? "Next Card (Enter)" : "Skip Hand (S)"
         };
         memcpy(items, a, sizeof(a));
         count = 6;
@@ -1149,10 +1162,15 @@ void b24_retro_ui_render(B24RetroUI *ui, const B24GameSession *session) {
     }
 
     /* Action Buttons */
-    static const char *act_labels[6] = {"Undo", "Reset", "Hint", "No Sol", "Type^E", "Skip"};
+    bool show_next = can_advance_next(session);
+    const char *act_labels[6] = {
+        "Undo", "Reset", "Hint", "No Sol", "Type^E", show_next ? "Next" : "Skip"
+    };
+    const B24SdlColor col_next_bg = {0xC8, 0xEC, 0xC8, 0xFF};
     for (int ai = 0; ai < 6; ai++) {
         RectHit rc = act_btn_rect(ai);
-        draw_button(ui, rc.x, rc.y, rc.w, rc.h, act_labels[ai], false, true, COL_CHROME);
+        B24SdlColor bg = (ai == 5 && show_next) ? col_next_bg : COL_CHROME;
+        draw_button(ui, rc.x, rc.y, rc.w, rc.h, act_labels[ai], false, true, bg);
     }
 
     /* Reduction Steps & Hints Paper Well */
@@ -1181,8 +1199,21 @@ void b24_retro_ui_render(B24RetroUI *ui, const B24GameSession *session) {
         }
     }
     if (session->card_completed) {
-        draw_text_ex(ui, session->status_msg, RIGHT_X + 20, RIGHT_Y + 292 + well_h - 24, 1,
-                     session->card_solved_by_human ? COL_GREEN_OK : COL_RED_WARN, true, 0.0);
+        if (show_next) {
+            const char *short_done =
+                (strncmp(session->status_msg, "Solved = 24!", 12) == 0)
+                    ? "Solved = 24!"
+                    : session->status_msg;
+            char done_clip[36];
+            snprintf(done_clip, sizeof(done_clip), "%.33s", short_done);
+            draw_text_ex(ui, done_clip, RIGHT_X + 20, RIGHT_Y + 292 + well_h - 28, 1,
+                         session->card_solved_by_human ? COL_GREEN_OK : COL_RED_WARN, true, 0.0);
+            RectHit nb = next_well_btn_rect(session);
+            draw_button(ui, nb.x, nb.y, nb.w, nb.h, "Next Card >>", false, true, col_next_bg);
+        } else {
+            draw_text_ex(ui, session->status_msg, RIGHT_X + 20, RIGHT_Y + 292 + well_h - 24, 1,
+                         session->card_solved_by_human ? COL_GREEN_OK : COL_RED_WARN, true, 0.0);
+        }
     }
 
     /* 4-Player Buzzer Pods */
@@ -1233,7 +1264,7 @@ void b24_retro_ui_render(B24RetroUI *ui, const B24GameSession *session) {
     draw_text_ex(ui, p4, 802, sy + 4, 1, COL_BLACK, false, 0.0);
 
     /* Dropdown Menu & Modals on top */
-    render_open_menu(ui);
+    render_open_menu(ui, session);
     render_modal(ui, session);
 
     sdl->RenderPresent(r);
@@ -1416,6 +1447,11 @@ void b24_retro_ui_handle_event(
             b24_session_claim_no_solution(session);
         } else if (sym == 's') {
             b24_session_skip_hand(session);
+        } else if ((sym == BS_SDLK_RETURN || sym == BS_SDLK_KP_ENTER || sym == BS_SDLK_SPACE) &&
+                   can_advance_next(session)) {
+            if (b24_session_next_card(session)) {
+                b24_audio_play(ui->audio, B24_SFX_CLICK);
+            }
         }
         return;
     }
@@ -1602,7 +1638,24 @@ void b24_retro_ui_handle_event(
                 else if (ai == 2) b24_session_reveal_next_hint(session);
                 else if (ai == 3) b24_session_claim_no_solution(session);
                 else if (ai == 4) open_modal(ui, session, B24_MODAL_EXPR);
-                else if (ai == 5) b24_session_skip_hand(session);
+                else if (ai == 5) {
+                    if (can_advance_next(session)) {
+                        if (b24_session_next_card(session)) b24_audio_play(ui->audio, B24_SFX_CLICK);
+                    } else {
+                        b24_session_skip_hand(session);
+                    }
+                }
+                return;
+            }
+        }
+
+        /* Prominent "Next Card >>" button inside Reduction Steps well */
+        if (can_advance_next(session)) {
+            RectHit nb = next_well_btn_rect(session);
+            if (pt_in(px, py, nb.x, nb.y, nb.w, nb.h)) {
+                if (b24_session_next_card(session)) {
+                    b24_audio_play(ui->audio, B24_SFX_CLICK);
+                }
                 return;
             }
         }

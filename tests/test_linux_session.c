@@ -284,6 +284,38 @@ static void test_unsolvable_no_bogus_telemetry(void) {
     b24_session_free(&s);
 }
 
+static void test_solo_next_card_after_solve(void) {
+    FakeClock clk = {1000};
+    B24GameSession s;
+    assert(b24_session_init(&s, fake_now_ms, &clk, 42));
+    assert(b24_session_start(&s, B24_MODE_SOLO, B24_DECK_CLASSIC_1_9, 0, true, false, B24_SKILL_MEDIUM, 4, 42));
+
+    /* Cannot call next_card before current card is completed */
+    assert(!s.card_completed);
+    assert(!b24_session_next_card(&s));
+    assert(s.card_index == 0);
+
+    /* Solve card 0 using its canonical solution */
+    const B24ActiveCard *c0 = b24_session_current_card(&s);
+    assert(c0 && c0->analysis.solvable && c0->analysis.distinct_solution_count > 0);
+    clk.now += 2500;
+    B24Error verr = B24_OK;
+    assert(b24_session_submit_expression(&s, c0->analysis.solutions[0].expr, &verr));
+    assert(s.card_completed && s.card_solved_by_human);
+    B24SolveRecord rec;
+    assert(b24_session_take_telemetry(&s, &rec));
+    assert(rec.solved == true);
+
+    /* Advancing via next_card moves to card 1 without emitting a skip failure */
+    clk.now += 500;
+    assert(b24_session_next_card(&s));
+    assert(s.card_index == 1);
+    assert(!s.card_completed);
+    assert(!b24_session_take_telemetry(&s, &rec));
+
+    b24_session_free(&s);
+}
+
 int main(void) {
     test_blitz_anchored_and_exact_tie();
     test_overlapping_pause_bitmask();
@@ -291,6 +323,7 @@ int main(void) {
     test_buzzer_all_forfeited_via_wrong_no_solution();
     test_bot_pause_resume_and_stale_callback();
     test_unsolvable_no_bogus_telemetry();
-    printf("test_linux_session PASS (anchored Blitz, exact ties, pause bitmask, bot phases, stale gen guard)\n");
+    test_solo_next_card_after_solve();
+    printf("test_linux_session PASS (anchored Blitz, exact ties, pause bitmask, bot phases, stale gen guard, solo next card)\n");
     return 0;
 }

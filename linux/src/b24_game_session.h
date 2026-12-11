@@ -166,6 +166,7 @@ bool b24_session_select_op(B24GameSession *s, B24Op op);
 bool b24_session_undo(B24GameSession *s);
 bool b24_session_reset_hand(B24GameSession *s);
 bool b24_session_skip_hand(B24GameSession *s);
+bool b24_session_next_card(B24GameSession *s);
 bool b24_session_reveal_next_hint(B24GameSession *s);
 bool b24_session_claim_no_solution(B24GameSession *s);
 bool b24_session_submit_expression(B24GameSession *s, const char *expr, B24Error *out_err);

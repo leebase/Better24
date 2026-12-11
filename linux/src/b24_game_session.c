@@ -470,7 +470,7 @@ static void complete_human_solve(B24GameSession *s, uint64_t now) {
         s->advance_remaining_ms = B24_AUTO_ADVANCE_MS;
         s->advance_deadline_ms = now + B24_AUTO_ADVANCE_MS;
     } else {
-        snprintf(s->status_msg, sizeof(s->status_msg), "Solved = 24!");
+        snprintf(s->status_msg, sizeof(s->status_msg), "Solved = 24! Click Next or press Enter");
     }
 }
 
@@ -690,6 +690,15 @@ bool b24_session_skip_hand(B24GameSession *s) {
         emit_telemetry_if_valid(s, false, now);
     }
     /* Anchored Blitz deadline: NEVER rebuild or extend blitz_deadline_ms! */
+    return advance_to_next_card(s, now);
+}
+
+bool b24_session_next_card(B24GameSession *s) {
+    if (!s || s->pause_mask != B24_PAUSE_NONE || !s->card_completed) return false;
+    uint64_t now = b24_session_now(s);
+    if (check_blitz_expiry(s, now)) return false;
+    if (s->mode == B24_MODE_BLITZ && s->blitz_finished) return false;
+    if (s->mode == B24_MODE_BUZZER_4P && s->match_over) return false;
     return advance_to_next_card(s, now);
 }
 
