@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "linen-classic-back.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
