@@ -22,6 +22,7 @@ typedef enum {
 typedef struct JVal JVal;
 typedef struct {
     char *key;
+    size_t key_len;
     JVal *val;
 } JMember;
 
@@ -75,13 +76,24 @@ static void jval_free(JVal *v) {
 
 static const JVal *jobj_get(const JVal *obj, const char *key) {
     if (!obj || obj->type != J_OBJECT) return NULL;
+    size_t klen = strlen(key);
     for (size_t i = 0; i < obj->obj.len; i++) {
-        if (strcmp(obj->obj.members[i].key, key) == 0) {
+        if (obj->obj.members[i].key_len == klen &&
+            memcmp(obj->obj.members[i].key, key, klen) == 0) {
             return obj->obj.members[i].val;
         }
     }
     return NULL;
 }
+
+static bool jstr_ok(const JVal *v, const char **out_s) {
+    if (!v || v->type != J_STRING || !v->str.data) return false;
+    if (memchr(v->str.data, '\0', v->str.len) != NULL) return false;
+    if (out_s) *out_s = v->str.data;
+    return true;
+}
+
+#define MAX_JSON_DEPTH 256
 
 typedef struct {
     const char *p;
@@ -214,7 +226,7 @@ fail:
     return false;
 }
 
-static JVal *jparse_value(JParser *jp);
+static JVal *jparse_value(JParser *jp, int depth);
 
 static JVal *jparse_number(JParser *jp) {
     const char *start = jp->p;
@@ -274,7 +286,8 @@ static JVal *jparse_number(JParser *jp) {
     return v;
 }
 
-static JVal *jparse_value(JParser *jp) {
+static JVal *jparse_value(JParser *jp, int depth) {
+    if (depth > MAX_JSON_DEPTH) return NULL;
     jskip_ws(jp);
     if (jp->p >= jp->end) return NULL;
     char c = *jp->p;
@@ -318,7 +331,7 @@ static JVal *jparse_value(JParser *jp) {
             return v;
         }
         while (1) {
-            JVal *item = jparse_value(jp);
+            JVal *item = jparse_value(jp, depth + 1);
             if (!item) { jval_free(v); return NULL; }
             if (v->arr.len == v->arr.cap) {
                 size_t nc = v->arr.cap == 0 ? 8 : v->arr.cap * 2;
@@ -350,11 +363,10 @@ static JVal *jparse_value(JParser *jp) {
             char *key = NULL;
             size_t klen = 0;
             if (!jparse_raw_string(jp, &key, &klen)) { jval_free(v); return NULL; }
-            (void)klen;
             jskip_ws(jp);
             if (jp->p >= jp->end || *jp->p != ':') { free(key); jval_free(v); return NULL; }
             jp->p++;
-            JVal *val = jparse_value(jp);
+            JVal *val = jparse_value(jp, depth + 1);
             if (!val) { free(key); jval_free(v); return NULL; }
             if (v->obj.len == v->obj.cap) {
                 size_t nc = v->obj.cap == 0 ? 8 : v->obj.cap * 2;
@@ -364,6 +376,7 @@ static JVal *jparse_value(JParser *jp) {
                 v->obj.cap = nc;
             }
             v->obj.members[v->obj.len].key = key;
+            v->obj.members[v->obj.len].key_len = klen;
             v->obj.members[v->obj.len].val = val;
             v->obj.len++;
             jskip_ws(jp);
@@ -381,7 +394,7 @@ static JVal *jparse_value(JParser *jp) {
 
 static JVal *jparse_line(const char *line, size_t len) {
     JParser jp = {line, line + len};
-    JVal *v = jparse_value(&jp);
+    JVal *v = jparse_value(&jp, 0);
     if (!v) return NULL;
     jskip_ws(&jp);
     if (jp.p != jp.end) {
@@ -456,6 +469,7 @@ static void out_bool(OutBuf *b, bool v) {
 }
 
 static void out_json_str(OutBuf *b, const char *s) {
+    if (!s) s = "";
     out_ch(b, '"');
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
         unsigned char c = *p;
@@ -543,11 +557,12 @@ static void out_hand_analysis(OutBuf *b, const B24HandAnalysis *a) {
 }
 
 static void out_hint(OutBuf *b, const B24Hint *h) {
+    const char *msg = h->message ? h->message : "";
     if (!h->solvable) {
         out_raw(b, "{\"solvable\":false,\"tier\":");
         out_i64(b, h->tier);
         out_raw(b, ",\"kind\":\"unsolvable\",\"message\":");
-        out_json_str(b, h->message);
+        out_json_str(b, msg);
         out_ch(b, '}');
         return;
     }
@@ -555,7 +570,7 @@ static void out_hint(OutBuf *b, const B24Hint *h) {
         out_raw(b, "{\"solvable\":true,\"tier\":1,\"kind\":\"last_step_op\",\"op\":");
         out_json_str(b, b24_op_str(h->op));
         out_raw(b, ",\"message\":");
-        out_json_str(b, h->message);
+        out_json_str(b, msg);
         out_ch(b, '}');
         return;
     }
@@ -569,16 +584,16 @@ static void out_hint(OutBuf *b, const B24Hint *h) {
         out_raw(b, ",\"result\":");
         out_rational(b, h->result);
         out_raw(b, ",\"message\":");
-        out_json_str(b, h->message);
+        out_json_str(b, msg);
         out_ch(b, '}');
         return;
     }
     out_raw(b, "{\"solvable\":true,\"tier\":3,\"kind\":\"full_solution\",\"expr\":");
-    out_json_str(b, h->expr);
+    out_json_str(b, h->expr ? h->expr : "");
     out_raw(b, ",\"distinctSolutionCount\":");
     out_u64(b, (uint64_t)h->distinct_solution_count);
     out_raw(b, ",\"message\":");
-    out_json_str(b, h->message);
+    out_json_str(b, msg);
     out_ch(b, '}');
 }
 
@@ -660,11 +675,11 @@ static bool extract_hand_array(const JVal *arr, int32_t out_hand[4], bool *out_v
 
 static void exec_command(const JVal *cmd_obj, OutBuf *b) {
     const JVal *jcmd = jobj_get(cmd_obj, "cmd");
-    if (!jcmd || jcmd->type != J_STRING) {
+    const char *cmd = NULL;
+    if (!jstr_ok(jcmd, &cmd)) {
         out_error(b, B24_ERR_INVALID_ARGUMENT);
         return;
     }
-    const char *cmd = jcmd->str.data;
 
     if (strcmp(cmd, "rational_op") == 0) {
         const JVal *ja = jobj_get(cmd_obj, "a");
@@ -672,17 +687,18 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
         const JVal *jop = jobj_get(cmd_obj, "op");
         const JVal *jan = jobj_get(ja, "num"), *jad = jobj_get(ja, "den");
         const JVal *jbn = jobj_get(jb, "num"), *jbd = jobj_get(jb, "den");
+        const char *an = NULL, *ad = NULL, *bn = NULL, *bd = NULL, *ops = NULL;
         B24Op op;
-        if (!jan || jan->type != J_STRING || !jad || jad->type != J_STRING ||
-            !jbn || jbn->type != J_STRING || !jbd || jbd->type != J_STRING ||
-            !jop || jop->type != J_STRING || !b24_op_from_str(jop->str.data, &op)) {
+        if (!jstr_ok(jan, &an) || !jstr_ok(jad, &ad) ||
+            !jstr_ok(jbn, &bn) || !jstr_ok(jbd, &bd) ||
+            !jstr_ok(jop, &ops) || !b24_op_from_str(ops, &op)) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
         B24Rational ra, rb, res;
-        B24Error err = b24_rational_parse_strings(jan->str.data, jad->str.data, &ra);
+        B24Error err = b24_rational_parse_strings(an, ad, &ra);
         if (err != B24_OK) { out_error(b, err); return; }
-        err = b24_rational_parse_strings(jbn->str.data, jbd->str.data, &rb);
+        err = b24_rational_parse_strings(bn, bd, &rb);
         if (err != B24_OK) { out_error(b, err); return; }
         err = b24_rational_eval_op(ra, op, rb, &res);
         if (err != B24_OK) { out_error(b, err); return; }
@@ -695,12 +711,13 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
     if (strcmp(cmd, "rational_norm") == 0) {
         const JVal *jn = jobj_get(cmd_obj, "num");
         const JVal *jd = jobj_get(cmd_obj, "den");
-        if (!jn || jn->type != J_STRING || !jd || jd->type != J_STRING) {
+        const char *ns = NULL, *ds = NULL;
+        if (!jstr_ok(jn, &ns) || !jstr_ok(jd, &ds)) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
         B24Rational res;
-        B24Error err = b24_rational_parse_strings(jn->str.data, jd->str.data, &res);
+        B24Error err = b24_rational_parse_strings(ns, ds, &res);
         if (err != B24_OK) { out_error(b, err); return; }
         out_raw(b, "{\"ok\":true,\"result\":");
         out_rational(b, res);
@@ -751,10 +768,17 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
         const JVal *jwh = jobj_get(cmd_obj, "withHints");
         bool with_hints = (jwh && jwh->type == J_BOOL && jwh->bval);
         if (with_hints) {
-            B24Hint h1, h2, h3;
-            b24_get_hint(&an, 1, &h1);
-            b24_get_hint(&an, 2, &h2);
-            b24_get_hint(&an, 3, &h3);
+            B24Hint h1 = {0}, h2 = {0}, h3 = {0};
+            if (b24_get_hint(&an, 1, &h1) != B24_OK ||
+                b24_get_hint(&an, 2, &h2) != B24_OK ||
+                b24_get_hint(&an, 3, &h3) != B24_OK) {
+                b24_hint_free(&h1);
+                b24_hint_free(&h2);
+                b24_hint_free(&h3);
+                b24_hand_analysis_free(&an);
+                out_error(b, B24_ERR_OUT_OF_MEMORY);
+                return;
+            }
             out_raw(b, "{\"ok\":true,\"analysis\":");
             out_hand_analysis(b, &an);
             out_raw(b, ",\"hints\":[");
@@ -794,10 +818,18 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
                         }
                         if (idx > 0) out_ch(b, ',');
                         if (with_hints) {
-                            B24Hint h1, h2, h3;
-                            b24_get_hint(&an, 1, &h1);
-                            b24_get_hint(&an, 2, &h2);
-                            b24_get_hint(&an, 3, &h3);
+                            B24Hint h1 = {0}, h2 = {0}, h3 = {0};
+                            if (b24_get_hint(&an, 1, &h1) != B24_OK ||
+                                b24_get_hint(&an, 2, &h2) != B24_OK ||
+                                b24_get_hint(&an, 3, &h3) != B24_OK) {
+                                b24_hint_free(&h1);
+                                b24_hint_free(&h2);
+                                b24_hint_free(&h3);
+                                b24_hand_analysis_free(&an);
+                                b->len = 0;
+                                out_error(b, B24_ERR_OUT_OF_MEMORY);
+                                return;
+                            }
                             out_raw(b, "{\"analysis\":");
                             out_hand_analysis(b, &an);
                             out_raw(b, ",\"hints\":[");
@@ -825,17 +857,19 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
         const JVal *jseed = jobj_get(cmd_obj, "seed");
         const JVal *jdf = jobj_get(cmd_obj, "difficultyFilter");
         const JVal *jlim = jobj_get(cmd_obj, "limit");
-        if (!jseed || jseed->type != J_STRING) {
+        const char *seed_s = NULL;
+        if (!jstr_ok(jseed, &seed_s)) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
         uint64_t seed = 0;
-        if (b24_parse_u64_decimal(jseed->str.data, &seed) != B24_OK) {
+        if (b24_parse_u64_decimal(seed_s, &seed) != B24_OK) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
         int32_t df = 0;
-        if (jdf && jdf->type == J_STRING && strcmp(jdf->str.data, "all") == 0) {
+        const char *df_s = NULL;
+        if (jstr_ok(jdf, &df_s) && strcmp(df_s, "all") == 0) {
             df = 0;
         } else if (jdf && jdf->type == J_NUMBER && jdf->num.is_int64 &&
                    jdf->num.i64 >= 1 && jdf->num.i64 <= 3) {
@@ -893,15 +927,16 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
         const JVal *jseed = jobj_get(cmd_obj, "seed");
         const JVal *jgs = jobj_get(cmd_obj, "guaranteedSolvable");
         const JVal *jlim = jobj_get(cmd_obj, "limit");
+        const char *dt_s = NULL, *seed_s = NULL;
         B24DeckType dt;
-        if (!jdt || jdt->type != J_STRING || !b24_deck_type_from_str(jdt->str.data, &dt) ||
-            dt == B24_DECK_CLASSIC_1_9 || !jseed || jseed->type != J_STRING ||
+        if (!jstr_ok(jdt, &dt_s) || !b24_deck_type_from_str(dt_s, &dt) ||
+            dt == B24_DECK_CLASSIC_1_9 || !jstr_ok(jseed, &seed_s) ||
             !jgs || jgs->type != J_BOOL) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
         uint64_t seed = 0;
-        if (b24_parse_u64_decimal(jseed->str.data, &seed) != B24_OK) {
+        if (b24_parse_u64_decimal(seed_s, &seed) != B24_OK) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
@@ -972,14 +1007,15 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
         for (size_t i = 0; i < jacts->arr.len; i++) {
             const JVal *act = jacts->arr.items[i];
             const JVal *jtype = jobj_get(act, "type");
-            if (!jtype || jtype->type != J_STRING) {
+            const char *type_s = NULL;
+            if (!jstr_ok(jtype, &type_s)) {
                 b24_reducer_free(&state);
                 b->len = 0;
                 out_error(b, B24_ERR_INVALID_ARGUMENT);
                 return;
             }
             B24Error step_err = B24_OK;
-            if (strcmp(jtype->str.data, "step") == 0) {
+            if (strcmp(type_s, "step") == 0) {
                 const JVal *jl = jobj_get(act, "left");
                 const JVal *jop = jobj_get(act, "op");
                 const JVal *jr = jobj_get(act, "right");
@@ -992,14 +1028,15 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
                     out_error(b, B24_ERR_INVALID_ARGUMENT);
                     return;
                 }
-                if (!b24_op_from_str(jop->str.data, &op)) {
+                const char *op_s = NULL;
+                if (!jstr_ok(jop, &op_s) || !b24_op_from_str(op_s, &op)) {
                     step_err = B24_ERR_INVALID_OP;
                 } else {
                     step_err = b24_reducer_step(&state, (int32_t)jl->num.i64, op, (int32_t)jr->num.i64);
                 }
-            } else if (strcmp(jtype->str.data, "undo") == 0) {
+            } else if (strcmp(type_s, "undo") == 0) {
                 step_err = b24_reducer_undo(&state);
-            } else if (strcmp(jtype->str.data, "reset") == 0) {
+            } else if (strcmp(type_s, "reset") == 0) {
                 step_err = b24_reducer_reset(&state);
             } else {
                 b24_reducer_free(&state);
@@ -1056,13 +1093,14 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
     if (strcmp(cmd, "splitmix_draws") == 0) {
         const JVal *jseed = jobj_get(cmd_obj, "seed");
         const JVal *jcnt = jobj_get(cmd_obj, "count");
-        if (!jseed || jseed->type != J_STRING || !jcnt || jcnt->type != J_NUMBER ||
+        const char *seed_s = NULL;
+        if (!jstr_ok(jseed, &seed_s) || !jcnt || jcnt->type != J_NUMBER ||
             !jcnt->num.is_int64 || jcnt->num.i64 < 0) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
         uint64_t seed = 0;
-        if (b24_parse_u64_decimal(jseed->str.data, &seed) != B24_OK) {
+        if (b24_parse_u64_decimal(seed_s, &seed) != B24_OK) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
@@ -1082,12 +1120,13 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
     if (strcmp(cmd, "splitmix_next_below") == 0) {
         const JVal *jseed = jobj_get(cmd_obj, "seed");
         const JVal *jbnds = jobj_get(cmd_obj, "bounds");
-        if (!jseed || jseed->type != J_STRING || !jbnds || jbnds->type != J_ARRAY) {
+        const char *seed_s = NULL;
+        if (!jstr_ok(jseed, &seed_s) || !jbnds || jbnds->type != J_ARRAY) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
         uint64_t seed = 0;
-        if (b24_parse_u64_decimal(jseed->str.data, &seed) != B24_OK) {
+        if (b24_parse_u64_decimal(seed_s, &seed) != B24_OK) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
@@ -1096,13 +1135,14 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
         out_raw(b, "{\"ok\":true,\"values\":[");
         for (size_t i = 0; i < jbnds->arr.len; i++) {
             const JVal *jb = jbnds->arr.items[i];
-            if (!jb || jb->type != J_STRING) {
+            const char *bnd_s = NULL;
+            if (!jstr_ok(jb, &bnd_s)) {
                 b->len = 0;
                 out_error(b, B24_ERR_INVALID_ARGUMENT);
                 return;
             }
             uint64_t bound = 0;
-            if (b24_parse_u64_decimal(jb->str.data, &bound) != B24_OK) {
+            if (b24_parse_u64_decimal(bnd_s, &bound) != B24_OK) {
                 b->len = 0;
                 out_error(b, B24_ERR_INVALID_ARGUMENT);
                 return;
@@ -1133,13 +1173,14 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
             return;
         }
         B24SkillLevel skill;
-        if (!jseed || jseed->type != J_STRING || !jskill || jskill->type != J_STRING ||
-            !b24_skill_from_str(jskill->str.data, &skill)) {
+        const char *seed_s = NULL, *skill_s = NULL;
+        if (!jstr_ok(jseed, &seed_s) || !jstr_ok(jskill, &skill_s) ||
+            !b24_skill_from_str(skill_s, &skill)) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
         uint64_t seed = 0;
-        if (b24_parse_u64_decimal(jseed->str.data, &seed) != B24_OK) {
+        if (b24_parse_u64_decimal(seed_s, &seed) != B24_OK) {
             out_error(b, B24_ERR_INVALID_ARGUMENT);
             return;
         }
@@ -1197,8 +1238,9 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
             const JVal *jhu = jobj_get(jr, "hintsUsed");
             const JVal *jsv = jobj_get(jr, "solved");
             B24DeckType dt;
-            if (!jhk || jhk->type != J_STRING || jhk->str.len >= sizeof(recs[i].hand_key) ||
-                !jdt || jdt->type != J_STRING || !b24_deck_type_from_str(jdt->str.data, &dt) ||
+            const char *hk_s = NULL, *dt_s = NULL;
+            if (!jstr_ok(jhk, &hk_s) || jhk->str.len >= sizeof(recs[i].hand_key) ||
+                !jstr_ok(jdt, &dt_s) || !b24_deck_type_from_str(dt_s, &dt) ||
                 !jmd || jmd->type != J_NUMBER || !jmd->num.is_int64 ||
                 !jsm || jsm->type != J_NUMBER || !jsm->num.is_int64 ||
                 !jhu || jhu->type != J_NUMBER || !jhu->num.is_int64 ||
@@ -1207,7 +1249,7 @@ static void exec_command(const JVal *cmd_obj, OutBuf *b) {
                 out_error(b, B24_ERR_INVALID_TELEMETRY_RECORD);
                 return;
             }
-            memcpy(recs[i].hand_key, jhk->str.data, jhk->str.len + 1);
+            memcpy(recs[i].hand_key, hk_s, jhk->str.len + 1);
             recs[i].deck_type = dt;
             recs[i].math_dots = (jmd->num.i64 >= INT32_MIN && jmd->num.i64 <= INT32_MAX)
                                     ? (int32_t)jmd->num.i64
@@ -1402,7 +1444,49 @@ static int run_self_test(void) {
     }
     b24_test_set_alloc_fail_countdown(-1);
 
-    printf("C11 engine self-test PASS (N1-N7 + repeated + partial-alloc)\n");
+    /* B2: Bounded JSON nesting depth & bounded canonical_ast input/recursion */
+    {
+        size_t deep_len = 100000;
+        char *deep_json = (char *)malloc(deep_len + 1);
+        if (!deep_json) return 25;
+        memset(deep_json, '[', deep_len);
+        deep_json[deep_len] = '\0';
+        if (jparse_line(deep_json, deep_len) != NULL) { free(deep_json); return 26; }
+        free(deep_json);
+
+        /* 60,000-term canonical_ast ("1+1+...") -> INPUT_TOO_LONG, zero stack overflow */
+        size_t term_count = 60000;
+        size_t long_len = term_count * 2 - 1;
+        char *long_expr = (char *)malloc(long_len + 1);
+        if (!long_expr) return 27;
+        for (size_t i = 0; i < term_count; i++) {
+            long_expr[i * 2] = '1';
+            if (i + 1 < term_count) long_expr[i * 2 + 1] = '+';
+        }
+        long_expr[long_len] = '\0';
+        B24AstNode *long_ast = NULL;
+        if (b24_parse_normalized_expr(long_expr, long_len, &long_ast) != B24_ERR_INPUT_TOO_LONG ||
+            long_ast != NULL) {
+            b24_ast_free(long_ast);
+            free(long_expr);
+            return 28;
+        }
+        free(long_expr);
+
+        /* > 64 nested parens within 128 bytes -> SYNTAX_ERROR */
+        char paren_expr[67];
+        memset(paren_expr, '(', 65);
+        paren_expr[65] = '1';
+        paren_expr[66] = '\0';
+        B24AstNode *paren_ast = NULL;
+        if (b24_parse_normalized_expr(paren_expr, 66, &paren_ast) != B24_ERR_SYNTAX_ERROR ||
+            paren_ast != NULL) {
+            b24_ast_free(paren_ast);
+            return 29;
+        }
+    }
+
+    printf("C11 engine self-test PASS (N1-N7 + repeated + partial-alloc + depth/length bounds)\n");
     return 0;
 }
 
@@ -1466,16 +1550,15 @@ int main(int argc, char **argv) {
         }
         JVal *cmd_obj = jparse_line(line, line_len);
         free(line);
-        if (!cmd_obj || cmd_obj->type != J_OBJECT) {
-            jval_free(cmd_obj);
-            fprintf(stderr, "Invalid JSON input line\n");
-            if (fp != stdin) fclose(fp);
-            return 1;
-        }
         OutBuf ob;
         out_init(&ob);
-        exec_command(cmd_obj, &ob);
-        jval_free(cmd_obj);
+        if (!cmd_obj || cmd_obj->type != J_OBJECT) {
+            jval_free(cmd_obj);
+            out_error(&ob, B24_ERR_INVALID_ARGUMENT);
+        } else {
+            exec_command(cmd_obj, &ob);
+            jval_free(cmd_obj);
+        }
         if (!ob.data) {
             fprintf(stderr, "Out of memory writing JSON response\n");
             if (fp != stdin) fclose(fp);

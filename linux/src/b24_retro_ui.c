@@ -620,8 +620,8 @@ static RectHit act_btn_rect(int act_idx) {
     /* 0:Undo, 1:Reset, 2:Hint, 3:NoSol, 4:TypeExpr, 5:Skip */
     int row = act_idx / 3;
     int col = act_idx % 3;
-    int w = 64;
-    int gap = 6;
+    int w = 60;
+    int gap = 5;
     return (RectHit){RIGHT_X + 252 + col * (w + gap), RIGHT_Y + 236 + row * 24, w, 21};
 }
 

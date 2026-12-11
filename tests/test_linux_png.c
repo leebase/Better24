@@ -13,12 +13,21 @@ static void write_be32(uint8_t *p, uint32_t v) {
 }
 
 static uint32_t test_crc32(const uint8_t *buf, size_t len) {
+    static uint32_t table[256];
+    static int inited = 0;
+    if (!inited) {
+        for (uint32_t i = 0; i < 256; i++) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; k++) {
+                c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+            }
+            table[i] = c;
+        }
+        inited = 1;
+    }
     uint32_t c = 0xFFFFFFFFu;
     for (size_t i = 0; i < len; i++) {
-        c ^= buf[i];
-        for (int k = 0; k < 8; k++) {
-            c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
-        }
+        c = table[(c ^ buf[i]) & 0xFFu] ^ (c >> 8);
     }
     return c ^ 0xFFFFFFFFu;
 }
@@ -286,6 +295,156 @@ static void test_malformed_fixtures(void) {
     free(valid);
 }
 
+typedef struct {
+    uint8_t data[512];
+    size_t len;
+    uint32_t bit_buf;
+    int bit_cnt;
+} TestBitWriter;
+
+static void tbw_init(TestBitWriter *bw) {
+    memset(bw, 0, sizeof(*bw));
+}
+
+static void tbw_write_bits_lsb(TestBitWriter *bw, uint32_t val, int nbits) {
+    for (int i = 0; i < nbits; i++) {
+        bw->bit_buf |= ((val >> i) & 1u) << bw->bit_cnt;
+        bw->bit_cnt++;
+        if (bw->bit_cnt == 8) {
+            assert(bw->len < sizeof(bw->data));
+            bw->data[bw->len++] = (uint8_t)(bw->bit_buf & 0xFFu);
+            bw->bit_buf = 0;
+            bw->bit_cnt = 0;
+        }
+    }
+}
+
+static void tbw_write_bits_msb(TestBitWriter *bw, uint32_t val, int nbits) {
+    for (int i = nbits - 1; i >= 0; i--) {
+        tbw_write_bits_lsb(bw, (val >> i) & 1u, 1);
+    }
+}
+
+static void tbw_flush(TestBitWriter *bw) {
+    if (bw->bit_cnt > 0) {
+        assert(bw->len < sizeof(bw->data));
+        bw->data[bw->len++] = (uint8_t)(bw->bit_buf & 0xFFu);
+        bw->bit_buf = 0;
+        bw->bit_cnt = 0;
+    }
+}
+
+static void test_huffman_validation_and_fixed_deflate(void) {
+    static const uint8_t sig[8] = {0x89u, 'P', 'N', 'G', '\r', '\n', 0x1Au, '\n'};
+    uint8_t ihdr[13];
+    B24PngImage img;
+
+    /* 1. Direct fixed-Huffman (BTYPE=1) decode test (exercises both 8-bit and 9-bit fixed codes) */
+    const uint8_t pixels[8] = {10, 20, 30, 255, 180, 200, 220, 250};
+    uint8_t raw[9];
+    raw[0] = 0; /* Filter 0 None */
+    memcpy(raw + 1, pixels, 8);
+
+    TestBitWriter bw;
+    tbw_init(&bw);
+    bw.data[bw.len++] = 0x78u;
+    bw.data[bw.len++] = 0x01u;
+    tbw_write_bits_lsb(&bw, 1u, 1); /* BFINAL = 1 */
+    tbw_write_bits_lsb(&bw, 1u, 2); /* BTYPE = 1 (fixed Huffman) */
+    for (size_t i = 0; i < sizeof(raw); i++) {
+        uint8_t v = raw[i];
+        if (v <= 143u) {
+            tbw_write_bits_msb(&bw, 0x30u + v, 8);
+        } else {
+            tbw_write_bits_msb(&bw, 0x190u + (v - 144u), 9);
+        }
+    }
+    tbw_write_bits_msb(&bw, 0u, 7); /* EOB (256) */
+    tbw_flush(&bw);
+    write_be32(bw.data + bw.len, test_adler32(raw, sizeof(raw)));
+    bw.len += 4;
+
+    Buf bf = {NULL, 0, 0};
+    buf_append(&bf, sig, 8);
+    build_ihdr(ihdr, 2, 1, 8, 6, 0);
+    buf_chunk(&bf, "IHDR", ihdr, 13);
+    buf_chunk(&bf, "IDAT", bw.data, (uint32_t)bw.len);
+    buf_chunk(&bf, "IEND", NULL, 0);
+    assert(b24_png_decode_rgba8(bf.data, bf.len, &img) == B24_PNG_OK);
+    assert(img.width == 2 && img.height == 1);
+    assert(memcmp(img.rgba, pixels, sizeof(pixels)) == 0);
+    b24_png_image_free(&img);
+    free(bf.data);
+
+    /* 2. Reject incomplete literal/length Huffman tree {sym0: 1, sym256: 2} (B4) */
+    {
+        /* cl_order[0..17] = 16,17,18,0, 8,7,9,6,10,5,11,4,12,3,13,2,14,1 -> hclen=18 covers 18,0,2,1 */
+        tbw_init(&bw);
+        bw.data[bw.len++] = 0x78u;
+        bw.data[bw.len++] = 0x01u;
+        tbw_write_bits_lsb(&bw, 1u, 1);  /* BFINAL = 1 */
+        tbw_write_bits_lsb(&bw, 2u, 2);  /* BTYPE = 2 (dynamic) */
+        tbw_write_bits_lsb(&bw, 0u, 5);  /* HLIT = 257 */
+        tbw_write_bits_lsb(&bw, 0u, 5);  /* HDIST = 1 */
+        tbw_write_bits_lsb(&bw, 14u, 4); /* HCLEN = 18 */
+        /* Assign cl_lens: sym 18->2, sym 0->2, sym 2->2, sym 1->2 (complete 4-sym tree of len 2) */
+        for (int i = 0; i < 18; i++) {
+            uint32_t cl = (i == 2 || i == 3 || i == 15 || i == 17) ? 2u : 0u;
+            tbw_write_bits_lsb(&bw, cl, 3);
+        }
+        /* cl codes (ascending sym 0,1,2,18): 0->00, 1->01, 2->10, 18->11 */
+        tbw_write_bits_msb(&bw, 1u, 2);   /* lengths[0] = 1 (sym 1) */
+        tbw_write_bits_msb(&bw, 3u, 2);   /* sym 18: repeat 0 */
+        tbw_write_bits_lsb(&bw, 127u, 7); /* 11 + 127 = 138 zeros (1..138) */
+        tbw_write_bits_msb(&bw, 3u, 2);   /* sym 18: repeat 0 */
+        tbw_write_bits_lsb(&bw, 106u, 7); /* 11 + 106 = 117 zeros (139..255) */
+        tbw_write_bits_msb(&bw, 2u, 2);   /* lengths[256] = 2 (sym 2) */
+        tbw_write_bits_msb(&bw, 0u, 2);   /* dist[0] = 0 (sym 0) */
+        /* Valid payload: 5 bytes of 0 (code '0') + EOB 256 (code '10') */
+        for (int i = 0; i < 5; i++) tbw_write_bits_msb(&bw, 0u, 1);
+        tbw_write_bits_msb(&bw, 2u, 2);
+        tbw_flush(&bw);
+        uint8_t raw5[5] = {0, 0, 0, 0, 0};
+        write_be32(bw.data + bw.len, test_adler32(raw5, 5));
+        bw.len += 4;
+
+        Buf bi = {NULL, 0, 0};
+        buf_append(&bi, sig, 8);
+        build_ihdr(ihdr, 1, 1, 8, 6, 0);
+        buf_chunk(&bi, "IHDR", ihdr, 13);
+        buf_chunk(&bi, "IDAT", bw.data, (uint32_t)bw.len);
+        buf_chunk(&bi, "IEND", NULL, 0);
+        assert(b24_png_decode_rgba8(bi.data, bi.len, &img) == B24_PNG_ERR_BAD_DEFLATE);
+        free(bi.data);
+    }
+
+    /* 3. Reject oversubscribed Huffman tree (B4) */
+    {
+        tbw_init(&bw);
+        bw.data[bw.len++] = 0x78u;
+        bw.data[bw.len++] = 0x01u;
+        tbw_write_bits_lsb(&bw, 1u, 1); /* BFINAL = 1 */
+        tbw_write_bits_lsb(&bw, 2u, 2); /* BTYPE = 2 (dynamic) */
+        tbw_write_bits_lsb(&bw, 0u, 5); /* HLIT = 257 */
+        tbw_write_bits_lsb(&bw, 0u, 5); /* HDIST = 1 */
+        tbw_write_bits_lsb(&bw, 0u, 4); /* HCLEN = 4 */
+        /* 4 code-length symbols all assigned length 1 -> oversubscribed (4 * 2^-1 = 2 > 1) */
+        for (int i = 0; i < 4; i++) tbw_write_bits_lsb(&bw, 1u, 3);
+        tbw_flush(&bw);
+        write_be32(bw.data + bw.len, 1u);
+        bw.len += 4;
+
+        Buf bo = {NULL, 0, 0};
+        buf_append(&bo, sig, 8);
+        build_ihdr(ihdr, 1, 1, 8, 6, 0);
+        buf_chunk(&bo, "IHDR", ihdr, 13);
+        buf_chunk(&bo, "IDAT", bw.data, (uint32_t)bw.len);
+        buf_chunk(&bo, "IEND", NULL, 0);
+        assert(b24_png_decode_rgba8(bo.data, bo.len, &img) == B24_PNG_ERR_BAD_DEFLATE);
+        free(bo.data);
+    }
+}
+
 static uint64_t xorshift64(uint64_t *s) {
     uint64_t x = *s;
     x ^= x >> 12;
@@ -293,6 +452,19 @@ static uint64_t xorshift64(uint64_t *s) {
     x ^= x >> 27;
     *s = x;
     return x * UINT64_C(0x2545F4914F6CDD1D);
+}
+
+static void recompute_all_complete_chunk_crcs(uint8_t *buf, size_t len) {
+    if (len < 8) return;
+    size_t pos = 8;
+    while (pos + 12 <= len) {
+        uint32_t clen = ((uint32_t)buf[pos] << 24) | ((uint32_t)buf[pos + 1] << 16) |
+                        ((uint32_t)buf[pos + 2] << 8) | (uint32_t)buf[pos + 3];
+        if ((uint64_t)clen > (uint64_t)(len - pos - 12)) break;
+        uint32_t crc = test_crc32(buf + pos + 4, (size_t)clen + 4u);
+        write_be32(buf + pos + 8 + clen, crc);
+        pos += (size_t)clen + 12u;
+    }
 }
 
 static void test_fuzz_10000(const char *seed_png_path) {
@@ -313,6 +485,23 @@ static void test_fuzz_10000(const char *seed_png_path) {
     assert(b24_png_decode_rgba8(seed_buf, seed_len, &seed_img) == B24_PNG_OK);
     b24_png_image_free(&seed_img);
 
+    /* Locate IDAT payload bounds so CRC-valid mutations directly hit DEFLATE & scanline filters */
+    size_t idat_off = 0, idat_len = 0;
+    {
+        size_t pos = 8;
+        while (pos + 12 <= seed_len) {
+            uint32_t clen = ((uint32_t)seed_buf[pos] << 24) | ((uint32_t)seed_buf[pos + 1] << 16) |
+                            ((uint32_t)seed_buf[pos + 2] << 8) | (uint32_t)seed_buf[pos + 3];
+            if ((uint64_t)clen > (uint64_t)(seed_len - pos - 12)) break;
+            if (memcmp(seed_buf + pos + 4, "IDAT", 4) == 0 && clen > 0) {
+                idat_off = pos + 8;
+                idat_len = clen;
+                break;
+            }
+            pos += (size_t)clen + 12u;
+        }
+    }
+
     uint8_t *mut = (uint8_t *)malloc(seed_len + 64);
     assert(mut != NULL);
     uint64_t rng = UINT64_C(0xB24F00220261211);
@@ -321,26 +510,39 @@ static void test_fuzz_10000(const char *seed_png_path) {
         size_t mlen = seed_len;
         memcpy(mut, seed_buf, seed_len);
         uint64_t r = xorshift64(&rng);
-        int mode = (int)(r % 4u);
-        if (mode == 0) {
-            /* Bit flips at 1..4 positions */
-            int flips = 1 + (int)((r >> 8) % 4u);
+        if ((iter & 1) == 0 && idat_len > 0) {
+            /* 5,000 CRC-valid IDAT mutations reaching zlib/DEFLATE & scanline filters:
+             * 80% target the first 4 KiB of IDAT (zlib hdr, Huffman trees, early blocks),
+             * 20% target the full IDAT payload (deep deflate, scanlines, Adler-32). */
+            size_t span = ((iter % 10) != 0 && idat_len > 4096u) ? 4096u : idat_len;
+            int flips = 1 + (int)(r % 4u);
             for (int f = 0; f < flips; f++) {
-                size_t idx = (size_t)(xorshift64(&rng) % mlen);
+                size_t idx = idat_off + (size_t)(xorshift64(&rng) % span);
                 mut[idx] ^= (uint8_t)(1u << (xorshift64(&rng) % 8u));
             }
-        } else if (mode == 1) {
-            /* Truncate */
-            mlen = (size_t)(xorshift64(&rng) % (seed_len + 1));
-        } else if (mode == 2) {
-            /* Mutate IHDR or chunk header */
-            size_t idx = (size_t)(xorshift64(&rng) % (mlen < 64 ? mlen : 64));
-            mut[idx] = (uint8_t)(xorshift64(&rng) & 0xFFu);
+            recompute_all_complete_chunk_crcs(mut, mlen);
         } else {
-            /* Append trailing bytes */
-            size_t extra = 1 + (size_t)(xorshift64(&rng) % 32u);
-            for (size_t e = 0; e < extra; e++) {
-                mut[mlen++] = (uint8_t)(xorshift64(&rng) & 0xFFu);
+            int mode = (int)(r % 4u);
+            if (mode == 0) {
+                /* Bit flips at 1..4 positions */
+                int flips = 1 + (int)((r >> 8) % 4u);
+                for (int f = 0; f < flips; f++) {
+                    size_t idx = (size_t)(xorshift64(&rng) % mlen);
+                    mut[idx] ^= (uint8_t)(1u << (xorshift64(&rng) % 8u));
+                }
+            } else if (mode == 1) {
+                /* Truncate */
+                mlen = (size_t)(xorshift64(&rng) % (seed_len + 1));
+            } else if (mode == 2) {
+                /* Mutate IHDR or chunk header */
+                size_t idx = (size_t)(xorshift64(&rng) % (mlen < 64 ? mlen : 64));
+                mut[idx] = (uint8_t)(xorshift64(&rng) & 0xFFu);
+            } else {
+                /* Append trailing bytes */
+                size_t extra = 1 + (size_t)(xorshift64(&rng) % 32u);
+                for (size_t e = 0; e < extra; e++) {
+                    mut[mlen++] = (uint8_t)(xorshift64(&rng) & 0xFFu);
+                }
             }
         }
         B24PngImage out;
@@ -410,8 +612,9 @@ int main(int argc, char **argv) {
 
     test_roundtrip_and_filters();
     test_malformed_fixtures();
+    test_huffman_validation_and_fixed_deflate();
     const char *fuzz_seed = (argc >= 2) ? argv[1] : "build/linux-assets/Better24.png";
     test_fuzz_10000(fuzz_seed);
-    printf("test_linux_png PASS (filters 0..4, split IDAT, malformed fixtures, 10000 fuzz inputs)\n");
+    printf("test_linux_png PASS (filters 0..4, fixed+dynamic Huffman, malformed fixtures, 10000 CRC-aware fuzz inputs)\n");
     return 0;
 }

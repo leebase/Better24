@@ -207,6 +207,52 @@ static void test_bot_pause_resume_and_stale_callback(void) {
     assert(s.generation_id > old_gen);
     assert(!b24_session_on_async_bot_result(&s, old_gen, &stale_dec));
 
+    /* 5. B3: Skipping from card 0 to card 1 bumps generation_id and rejects old_gen without touching card 1 bot state */
+    assert(s.card_index == 0);
+    uint64_t card0_gen = s.generation_id;
+    clk.now += 100;
+    assert(b24_session_skip_hand(&s));
+    assert(s.card_index == 1);
+    assert(s.generation_id > card0_gen);
+    B24BotPhase card1_phase = s.bot_phase;
+    uint64_t card1_deadline = s.bot_phase_deadline_ms;
+    int32_t card1_claim_ms = s.bot_decision.claim_time_ms;
+    assert(!b24_session_on_async_bot_result(&s, card0_gen, &stale_dec));
+    assert(s.bot_phase == card1_phase);
+    assert(s.bot_phase_deadline_ms == card1_deadline);
+    assert(s.bot_decision.claim_time_ms == card1_claim_ms);
+
+    /* 6. B3: reset_hand bumps generation_id and rejects old_gen */
+    uint64_t pre_reset_gen = s.generation_id;
+    assert(b24_session_reset_hand(&s));
+    assert(s.generation_id > pre_reset_gen);
+    assert(!b24_session_on_async_bot_result(&s, pre_reset_gen, &stale_dec));
+
+    b24_session_free(&s);
+}
+
+static void test_buzzer_all_forfeited_via_wrong_no_solution(void) {
+    FakeClock clk = {2000};
+    B24GameSession s;
+    assert(b24_session_init(&s, fake_now_ms, &clk, 42));
+    assert(b24_session_start(&s, B24_MODE_BUZZER_4P, B24_DECK_CLASSIC_1_9, 1, true, false, B24_SKILL_MEDIUM, 3, 42));
+
+    assert(s.card_index == 0);
+    for (int32_t seat = 0; seat < 3; seat++) {
+        assert(b24_session_buzz_player(&s, seat));
+        assert(!b24_session_claim_no_solution(&s));
+        assert(s.player_locked_out[seat]);
+        assert(s.claiming_player == -1);
+        if (seat < 2) {
+            assert(!s.card_completed && !s.card_all_forfeited && !s.advance_pending);
+        }
+    }
+    assert(s.card_all_forfeited && s.card_completed && s.advance_pending);
+    clk.now += B24_AUTO_ADVANCE_MS;
+    b24_session_tick(&s);
+    assert(s.card_index == 1);
+    assert(!s.card_completed && !s.card_all_forfeited);
+
     b24_session_free(&s);
 }
 
@@ -242,6 +288,7 @@ int main(void) {
     test_blitz_anchored_and_exact_tie();
     test_overlapping_pause_bitmask();
     test_buzzer_15s_exact_tie_and_lockout();
+    test_buzzer_all_forfeited_via_wrong_no_solution();
     test_bot_pause_resume_and_stale_callback();
     test_unsolvable_no_bogus_telemetry();
     printf("test_linux_session PASS (anchored Blitz, exact ties, pause bitmask, bot phases, stale gen guard)\n");

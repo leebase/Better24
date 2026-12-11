@@ -1795,14 +1795,21 @@ static void parsed_node_free(ParsedNode *n) {
 typedef struct {
     const ExprTokVec *tokens;
     size_t pos;
+    int depth;
     StrVec leaf_texts;
     B24Error err;
 } ExprParser;
+
+#define B24_MAX_EXPR_DEPTH 64
 
 static ParsedNode *parse_expr(ExprParser *p);
 
 static ParsedNode *parse_factor(ExprParser *p) {
     if (p->err != B24_OK) return NULL;
+    if (p->depth > B24_MAX_EXPR_DEPTH) {
+        p->err = B24_ERR_SYNTAX_ERROR;
+        return NULL;
+    }
     if (p->pos >= p->tokens->len) {
         p->err = B24_ERR_SYNTAX_ERROR;
         return NULL;
@@ -1827,7 +1834,9 @@ static ParsedNode *parse_factor(ExprParser *p) {
     }
     if (tok->kind == TOK_LPAREN) {
         p->pos++;
+        p->depth++;
         ParsedNode *inner = parse_expr(p);
+        p->depth--;
         if (!inner) return NULL;
         if (p->pos >= p->tokens->len || p->tokens->items[p->pos].kind != TOK_RPAREN) {
             parsed_node_free(inner);
@@ -1931,7 +1940,10 @@ static B24Error parsed_to_ast(const ParsedNode *pnode, B24AstNode **out_ast) {
 }
 
 B24Error b24_parse_normalized_expr(const char *input, size_t input_len, B24AstNode **out_ast) {
-    if (!input || !out_ast) return B24_ERR_INVALID_ARGUMENT;
+    if (!out_ast || (!input && input_len > 0)) return B24_ERR_INVALID_ARGUMENT;
+    *out_ast = NULL;
+    if (input_len > 128) return B24_ERR_INPUT_TOO_LONG;
+    if (!input) return B24_ERR_SYNTAX_ERROR;
     ExprTokVec tokens;
     B24Error err = tokenize_expr(input, input_len, &tokens);
     if (err != B24_OK) return err;

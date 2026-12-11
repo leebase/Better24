@@ -181,6 +181,7 @@ static void setup_bot_for_current_card(B24GameSession *s, uint64_t now) {
 }
 
 static bool load_current_card_state(B24GameSession *s, uint64_t now) {
+    s->generation_id++;
     if (s->has_reducer) {
         b24_reducer_free(&s->reducer);
         s->has_reducer = false;
@@ -473,6 +474,45 @@ static void complete_human_solve(B24GameSession *s, uint64_t now) {
     }
 }
 
+static void lockout_buzzer_seat(B24GameSession *s, int32_t seat, uint64_t now, bool timed_out) {
+    s->player_locked_out[seat] = true;
+    s->claiming_player = -1;
+    s->shot_remaining_ms = 0;
+    s->shot_deadline_ms = 0;
+    b24_reducer_reset(&s->reducer);
+    s->selected_tile_id = -1;
+    s->has_selected_op = false;
+
+    bool any_open = false;
+    for (int32_t i = 0; i < s->player_count; i++) {
+        if (!s->player_locked_out[i]) {
+            any_open = true;
+            break;
+        }
+    }
+    if (!any_open) {
+        s->card_all_forfeited = true;
+        s->card_completed = true;
+        emit_telemetry_if_valid(s, false, now);
+        if (timed_out) {
+            snprintf(s->status_msg, sizeof(s->status_msg),
+                     "P%d timed out — all players locked out!", seat + 1);
+        } else {
+            snprintf(s->status_msg, sizeof(s->status_msg),
+                     "Wrong! P%d locked out — all players locked out!", seat + 1);
+        }
+        s->advance_pending = true;
+        s->advance_remaining_ms = B24_AUTO_ADVANCE_MS;
+        s->advance_deadline_ms = now + B24_AUTO_ADVANCE_MS;
+    } else if (timed_out) {
+        snprintf(s->status_msg, sizeof(s->status_msg),
+                 "P%d timed out (15s)! Buzz in to steal!", seat + 1);
+    } else {
+        snprintf(s->status_msg, sizeof(s->status_msg),
+                 "Wrong! Solution exists — P%d locked out!", seat + 1);
+    }
+}
+
 void b24_session_tick(B24GameSession *s) {
     if (!s || s->pause_mask != B24_PAUSE_NONE) return;
     uint64_t now = b24_session_now(s);
@@ -492,35 +532,7 @@ void b24_session_tick(B24GameSession *s) {
     /* Buzzer 15s shot clock */
     if (s->mode == B24_MODE_BUZZER_4P && s->claiming_player >= 0 && !s->card_completed) {
         if (now >= s->shot_deadline_ms) {
-            int32_t seat = s->claiming_player;
-            s->player_locked_out[seat] = true;
-            s->claiming_player = -1;
-            s->shot_remaining_ms = 0;
-            s->shot_deadline_ms = 0;
-            b24_reducer_reset(&s->reducer);
-            s->selected_tile_id = -1;
-            s->has_selected_op = false;
-
-            bool any_open = false;
-            for (int32_t i = 0; i < s->player_count; i++) {
-                if (!s->player_locked_out[i]) {
-                    any_open = true;
-                    break;
-                }
-            }
-            if (!any_open) {
-                s->card_all_forfeited = true;
-                s->card_completed = true;
-                emit_telemetry_if_valid(s, false, now);
-                snprintf(s->status_msg, sizeof(s->status_msg),
-                         "P%d timed out — all players locked out!", seat + 1);
-                s->advance_pending = true;
-                s->advance_remaining_ms = B24_AUTO_ADVANCE_MS;
-                s->advance_deadline_ms = now + B24_AUTO_ADVANCE_MS;
-            } else {
-                snprintf(s->status_msg, sizeof(s->status_msg),
-                         "P%d timed out (15s)! Buzz in to steal!", seat + 1);
-            }
+            lockout_buzzer_seat(s, s->claiming_player, now, true);
             return;
         }
     }
@@ -659,7 +671,9 @@ bool b24_session_reset_hand(B24GameSession *s) {
     if (!can_human_mutate_tiles(s)) return false;
     s->selected_tile_id = -1;
     s->has_selected_op = false;
-    return b24_reducer_reset(&s->reducer) == B24_OK;
+    if (b24_reducer_reset(&s->reducer) != B24_OK) return false;
+    s->generation_id++;
+    return true;
 }
 
 bool b24_session_skip_hand(B24GameSession *s) {
@@ -712,13 +726,7 @@ bool b24_session_claim_no_solution(B24GameSession *s) {
     }
 
     if (s->mode == B24_MODE_BUZZER_4P && s->claiming_player >= 0) {
-        int32_t seat = s->claiming_player;
-        s->player_locked_out[seat] = true;
-        s->claiming_player = -1;
-        s->shot_remaining_ms = 0;
-        b24_reducer_reset(&s->reducer);
-        snprintf(s->status_msg, sizeof(s->status_msg),
-                 "Wrong! Solution exists — P%d locked out!", seat + 1);
+        lockout_buzzer_seat(s, s->claiming_player, now, false);
     } else {
         snprintf(s->status_msg, sizeof(s->status_msg), "Keep looking — a solution exists!");
     }

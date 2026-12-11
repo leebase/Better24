@@ -849,7 +849,9 @@ def build_manifest() -> tuple[list[dict[str, Any]], dict[str, list[int]]]:
         [{"handKey": "8,3,3,8", "deckType": "classic_1_9", "mathDots": 3, "solveMs": 100, "hintsUsed": 0, "solved": True}],
         [{"handKey": "03,3,8,8", "deckType": "classic_1_9", "mathDots": 3, "solveMs": 100, "hintsUsed": 0, "solved": True}],
         [{"handKey": "1,2,3,25", "deckType": "classic_1_9", "mathDots": 3, "solveMs": 100, "hintsUsed": 0, "solved": True}],
+        [{"handKey": "1,2,3,4\u0000zz", "deckType": "classic_1_9", "mathDots": 1, "solveMs": 100, "hintsUsed": 0, "solved": True}],
         [{"handKey": "1,2,3,4", "deckType": "invalid_deck", "mathDots": 1, "solveMs": 100, "hintsUsed": 0, "solved": True}],
+        [{"handKey": "1,2,3,4", "deckType": "classic_1_9\u0000zz", "mathDots": 1, "solveMs": 100, "hintsUsed": 0, "solved": True}],
         [{"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 4, "solveMs": 100, "hintsUsed": 0, "solved": True}],
         [{"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 1, "solveMs": 0, "hintsUsed": 0, "solved": True}],
         [{"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 1, "solveMs": -5, "hintsUsed": 0, "solved": True}],
@@ -859,6 +861,22 @@ def build_manifest() -> tuple[list[dict[str, Any]], dict[str, list[int]]]:
     ]
     for recs in invalid_records:
         add("telemetry_invalid", {"cmd": "telemetry_summarize", "records": recs})
+
+    # 10. Embedded NUL (\u0000) rejection regression vectors across TS, Swift 6, and C11 (B1)
+    add("nul_seed", {"cmd": "deal_classic", "seed": "42\u0000junk", "difficultyFilter": "all", "limit": 1})
+    add("nul_seed", {"cmd": "splitmix_draws", "seed": "42\u0000junk", "count": 1})
+    add("nul_seed", {"cmd": "bot_decision", "seed": "42\u0000junk", "hand": [1, 2, 3, 4], "skillLevel": "medium"})
+    add("nul_rational", {"cmd": "rational_norm", "num": "5\u0000x", "den": "1"})
+    add("nul_rational", {"cmd": "rational_op", "a": {"num": "5\u0000x", "den": "1"}, "op": "add", "b": {"num": "1", "den": "1"}})
+    add("nul_op_reducer", {
+        "cmd": "reducer_sequence",
+        "hand": [1, 2, 3, 4],
+        "actions": [{"type": "step", "left": 0, "op": "add\u0000zz", "right": 1}],
+    })
+    add("nul_verify_expr", {"cmd": "verify_expr", "hand": [1, 2, 3, 4], "input": "1+2+3+4\u0000x"})
+    add("nul_misc_arg", {"cmd": "solve_hand\u0000zz", "hand": [1, 2, 3, 4]})
+    add("nul_misc_arg", {"cmd": "bot_decision", "seed": "42", "hand": [1, 2, 3, 4], "skillLevel": "medium\u0000zz"})
+    add("nul_misc_arg", {"cmd": "deal_playing_cards", "deckType": "playing_cards_a10\u0000zz", "seed": "42", "guaranteedSolvable": True, "limit": 1})
 
     return cmds, tags
 
@@ -1219,6 +1237,13 @@ def main() -> int:
 
     for idx in tags["telemetry_invalid"]:
         assert parsed[idx] == {"ok": False, "error": "INVALID_TELEMETRY_RECORD"}
+
+    # 11. Embedded NUL (\u0000) rejection assertions (B1)
+    for idx in tags["nul_seed"] + tags["nul_rational"] + tags["nul_misc_arg"]:
+        assert parsed[idx] == {"ok": False, "error": "INVALID_ARGUMENT"}
+    nul_red = parsed[tags["nul_op_reducer"][0]]["steps"]
+    assert nul_red[1]["ok"] is False and nul_red[1]["error"] == "INVALID_OP"
+    assert parsed[tags["nul_verify_expr"][0]] == {"ok": False, "error": "SYNTAX_ERROR"}
 
     print(
         json.dumps(

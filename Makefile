@@ -50,6 +50,7 @@ test-c-engine: build/b24_parity_cli
 	@$(PYTHON) -c "import json, tests.check_parity as cp; cmds,_=cp.build_manifest(); open('build/_parity.ndjson','w').write(''.join(json.dumps(c,ensure_ascii=False)+'\n' for c in cmds))"
 	./build/b24_parity_cli_asan build/_parity.ndjson > /dev/null
 	@MallocStackLogging=1 leaks --atExit -- ./build/b24_parity_cli build/_parity.ndjson > build/_leaks_parity.txt && tail -n 3 build/_leaks_parity.txt && grep -q "0 leaks for 0 total leaked bytes" build/_leaks_parity.txt
+	@$(PYTHON) -c "import json, subprocess; r1=subprocess.run(['./build/b24_parity_cli_asan'], input=(b'['*100000 + b'\n'), capture_output=True, check=True); assert r1.stdout.decode().strip()=='{\"ok\":false,\"error\":\"INVALID_ARGUMENT\"}'; r2=subprocess.run(['./build/b24_parity_cli_asan'], input=(json.dumps({'cmd':'canonical_ast','expr':'+'.join(['1']*60000)})+'\n').encode(), capture_output=True, check=True); assert r2.stdout.decode().strip()=='{\"ok\":false,\"error\":\"INPUT_TOO_LONG\"}'; print('ASan depth/length DoS bounds PASS')"
 	@rm -f build/_parity.ndjson build/_leaks_self.txt build/_leaks_parity.txt
 
 test-linux-png:
