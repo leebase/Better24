@@ -36,8 +36,10 @@ public enum Op: String, Sendable, Equatable, CaseIterable {
 /// Unsigned UTF-8 / ASCII byte comparison.
 @inlinable
 public func compareAscii(_ a: String, _ b: String) -> Int {
-    if a == b { return 0 }
-    return a.utf8.lexicographicallyPrecedes(b.utf8) ? -1 : 1
+    let aBytes = Array(a.utf8)
+    let bBytes = Array(b.utf8)
+    if aBytes == bBytes { return 0 }
+    return aBytes.lexicographicallyPrecedes(bBytes) ? -1 : 1
 }
 
 public struct Rational: Sendable, Equatable, Hashable {
@@ -109,11 +111,13 @@ public struct Rational: Sendable, Equatable, Hashable {
         guard isValidDecimalFormat(numStr), isValidDecimalFormat(denStr) else {
             throw EngineError(.invalidArgument, message: "Invalid rational decimal string")
         }
-        guard let n128 = S128.parseDecimal(numStr), let d128 = S128.parseDecimal(denStr) else {
-            // Valid decimal format but exceeded 128-bit parse capacity -> OVERFLOW (unless den == "0").
-            if denStr == "0" || denStr == "-0" {
-                throw EngineError(.divByZero)
-            }
+        if denStr == "0" || denStr == "-0" {
+            throw EngineError(.divByZero)
+        }
+        guard let n128 = S128.parseDecimal(numStr),
+              let d128 = S128.parseDecimal(denStr),
+              n128.toInt64WithinMax() != nil,
+              d128.toInt64WithinMax() != nil else {
             throw EngineError(.overflow)
         }
         return try make128(n128, d128)

@@ -1,0 +1,36 @@
+services:
+  better24:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: better24:phase1
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:8024:8024"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8024"
+      TRUST_PROXY: "${TRUST_PROXY:-0}"
+      TRUSTED_PROXY_CIDR: "${TRUSTED_PROXY_CIDR:-127.0.0.1/32,::1/128}"
+      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-127.0.0.1:8024,localhost:8024}"
+      ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-http://127.0.0.1:8024,http://localhost:8024}"
+      CSP_CONNECT_SRC: "${CSP_CONNECT_SRC:-'self' ws: wss:}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8024/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped

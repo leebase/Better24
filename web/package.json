@@ -1,0 +1,22 @@
+{
+  "name": "@better24/web",
+  "version": "0.1.0",
+  "description": "Better24 smartphone-friendly Web PWA",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "check-decks": "node scripts/check-decks.mjs",
+    "typecheck": "tsc --noEmit",
+    "dev": "npm run check-decks && vite",
+    "build": "npm run check-decks && npm run typecheck && vite build",
+    "test": "npm run check-decks && npm run typecheck && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^6.4.6"
+  }
+}

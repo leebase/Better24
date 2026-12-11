@@ -15,6 +15,7 @@ Every numeric value is an exact reduced rational number $p/q$:
   - Zero is always represented as `0/1`.
   - $\gcd(|p|, q) = 1$.
   - Validate these invariants on every constructor and decoder entry point; reject out-of-range inputs with `OVERFLOW` and $q = 0$ with `DIV_BY_ZERO`.
+  - **Raw String Decode Check (`parseRationalStrings` / `Rational.parseStrings`):** Enforce strict syntax (`-?(?:0|[1-9][0-9]*)`) -> `DIV_BY_ZERO` (`den == 0`) -> raw magnitude bounds (`|num| <= M` and `|den| <= M` -> `OVERFLOW`) BEFORE GCD reduction (e.g., `2^129 / 2^67 -> OVERFLOW`, `2^129 / 0 -> DIV_BY_ZERO`, `(2*M) / 2 -> OVERFLOW`). Wide 128-bit intermediate arithmetic and post-reduction bounds checks remain in force for `add`/`sub`/`mul`/`div`.
 - **Exact Intermediate Arithmetic:**
   - Check zero divisor (`rhs.num == 0`) BEFORE division -> `DIV_BY_ZERO`.
   - Compute exact cross-products and sums in exact signed 128-bit arithmetic:
@@ -34,7 +35,7 @@ Every numeric value is an exact reduced rational number $p/q$:
 Four binary operations (`Op`): `"add"` (`+`), `"sub"` (`-`), `"mul"` (`*`), `"div"` (`/`).
 Strictly disallowed: exponents, roots, factorials, unary minus in user/derivation inputs, and digit concatenation. Intermediate fractions (`den > 1`) and negative values (`num < 0`) are allowed.
 
-**Bytewise Sort Order:** Every sort and string tie-break in this contract MUST use **unsigned ASCII byte order** (`<` on raw UTF-8/ASCII code units — e.g., `a < b ? -1 : (a > b ? 1 : 0)` in TypeScript, never `localeCompare`; raw UTF-8 byte comparison `a.utf8.lexicographicallyPrecedes(b.utf8)` in Swift).
+**Bytewise Sort Order:** Every sort and string tie-break in this contract MUST use **unsigned ASCII byte order** (`<` on raw UTF-8/ASCII code units — e.g., `a < b ? -1 : (a > b ? 1 : 0)` in TypeScript, never `localeCompare`; raw UTF-8 byte comparison `Array(a.utf8) == Array(b.utf8)` and `a.utf8.lexicographicallyPrecedes(b.utf8)` in Swift without Unicode-normalization `==` shortcuts).
 
 ### 2.1 Signed Structural Normal Form (Canonical Key) [A2]
 Validate the original binary derivation tree FIRST (every binary division node MUST have a non-zero rational right operand and no overflow; e.g., `4 / (2 / (3 - 3))` is strictly invalid and MUST NEVER be canonicalized).
@@ -52,7 +53,7 @@ Every valid derivation node evaluates to `(value: Rational, sign: -1 | 0 | 1, ke
    - Let `S(P, N) = "S([" + P.join(",") + "]|[" + N.join(",") + "])"`.
    - Orient bags according to the subtree's exact rational `value`:
      - If `value > 0`: `sign = +1`, `key = S(posTerms, negTerms)`.
-     - If `value < 0`: `sign = -1`, `key = S(negTerms, posTerms)` (swapping bags so `key` is the unsigned positive magnitude structure!).
+     - If `value < 0`: `sign = -1`, `key = S(negTerms, posTerms)` (swapping the full `posTerms` and `negTerms` bags — including any zero-valued boundary terms in `posTerms` — so `key` represents the unsigned positive magnitude structure; e.g., `((3 - 3) * 4 + 2) - 8` yields `-:S([L(8)]|[L(2),P([L(4),S([L(3)]|[L(3)])]|[])])`, whereas `8 - ((3 - 3) * 4 + 2)` yields `+:S([L(8),P([L(4),S([L(3)]|[L(3)])]|[])]|[L(2)])`).
      - If `value == 0`: `sign = 0`. Note zero-valued boundary terms stay in the positive bag of BOTH orientations: let `posZero = [k for zero-valued boundary terms]`, `posNZ = [k for non-zero terms in posTerms]`, `negNZ = [k for non-zero terms in negTerms]`. Form `k1 = S(sort(posZero + posNZ), sort(negNZ))` and `k2 = S(sort(posZero + negNZ), sort(posNZ))`, and pick `key = min_ascii(k1, k2)`.
 3. **Maximal Multiplicative Subtree (`*` / `/`):**
    - Collect all boundary children by traversing recursively through raw `*` and `/` nodes while tracking incoming polarity (`+1` for numerator / left child / right child of `*`; `-1` for denominator / right child of `/`), stopping at any non-multiplicative node (leaf or `+`/`-`).
@@ -228,8 +229,8 @@ z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) mod 2^64
 z = z ^ (z >> 31)
 return z
 ```
-- Seeds and raw 64-bit draws are encoded in JSON as **unsigned base-10 decimal strings** (e.g., `"0"`, `"18446744073709551615"`).
-- **Unbiased bounded integer `nextBelow(n)`** (`n >= 1`, `n <= 2^64`):
+- Seeds and raw 64-bit draws are encoded in JSON as **unsigned base-10 decimal strings** (e.g., `"0"`, `"18446744073709551615"`). Every string seed entry point MUST enforce the exact unsigned ASCII decimal grammar `^(?:0|[1-9][0-9]*)$` within `0 .. 2^64 - 1` (rejecting `"+5"`, `"-0"`, `"0x10"`, `" 42 "`).
+- **Unbiased bounded integer `nextBelow(n)`** (`1 <= n <= 2^64 - 1`, i.e., `UInt64.max`):
   - Compute `threshold = (2^64 - n) mod n` (equivalently `2^64 mod n`).
   - Loop: draw `r = nextU64()`; while `r < threshold`, draw again; return `r mod n`.
 - **Descending Fisher-Yates Shuffle** of array `items[0..len-1]`:
@@ -290,7 +291,7 @@ Zero user IDs, zero PII, integer-only deterministic aggregation:
   - `handKey`: valid canonical 4-card hand key (sorted ascending comma-separated ints in `1..24`).
   - `deckType`: `"classic_1_9" | "playing_cards_a10" | "playing_cards_ak"`.
   - `mathDots`: `1 | 2 | 3` (integer).
-  - `solveMs`: positive integer `>= 1` (invalid if `<= 0` or non-integer).
+  - `solveMs`: positive integer in `1 .. 9007199254740991` (`2^53 - 1`, `Number.MAX_SAFE_INTEGER`) — invalid if `<= 0`, `> 9007199254740991`, or non-integer.
   - `hintsUsed`: integer `0..3` (count of distinct hint tiers revealed).
   - `solved`: boolean.
   - Invalid records are rejected explicitly with `INVALID_TELEMETRY_RECORD`.

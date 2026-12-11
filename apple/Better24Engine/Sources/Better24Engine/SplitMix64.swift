@@ -44,11 +44,17 @@ public struct SplitMix64: Sendable {
     }
 
     public static func parseSeed(_ str: String) throws(EngineError) -> UInt64 {
-        guard !str.isEmpty else {
+        let bytes = Array(str.utf8)
+        guard !bytes.isEmpty else {
             throw EngineError(.invalidArgument, message: "Seed must be canonical unsigned decimal string")
         }
-        if str.count > 1 && str.first == "0" {
+        if bytes.count > 1 && bytes[0] == 0x30 {
             throw EngineError(.invalidArgument, message: "Seed must be canonical unsigned decimal string")
+        }
+        for b in bytes {
+            guard b >= 0x30 && b <= 0x39 else {
+                throw EngineError(.invalidArgument, message: "Seed must be canonical unsigned decimal string")
+            }
         }
         guard let val = UInt64(str) else {
             throw EngineError(.invalidArgument, message: "Seed exceeds uint64 or is invalid")

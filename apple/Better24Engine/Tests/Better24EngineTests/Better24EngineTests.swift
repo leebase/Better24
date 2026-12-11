@@ -172,3 +172,96 @@ import Testing
     var rng = SplitMix64(seed: 0)
     #expect(rng.nextU64() == 16_294_208_416_658_607_535)
 }
+
+@Test func phase1HardeningN1toN7() throws {
+    // N1: raw |x| <= Int64.max before reduction with syntax -> DIV_BY_ZERO -> OVERFLOW
+    let pow129 = "680564733841876926926749214863536422912"
+    let pow67 = "147573952589676412928"
+    let doubleMax = "18446744073709551614"
+    #expect(throws: EngineError(.overflow)) {
+        _ = try Rational.parseStrings(pow129, pow67)
+    }
+    #expect(throws: EngineError(.divByZero)) {
+        _ = try Rational.parseStrings(pow129, "0")
+    }
+    #expect(throws: EngineError(.overflow)) {
+        _ = try Rational.parseStrings(doubleMax, "2")
+    }
+    #expect {
+        _ = try Rational.parseStrings("+5", "0")
+    } throws: { err in
+        (err as? EngineError)?.code == .invalidArgument
+    }
+
+    // N2-N3: strict unsigned seed grammar & nextBelow 1...UInt64.max
+    for bad in ["", "+5", "-0", "0x10", " 42 ", "01", "18446744073709551616"] {
+        #expect {
+            _ = try SplitMix64.parseSeed(bad)
+        } throws: { err in
+            (err as? EngineError)?.code == .invalidArgument
+        }
+    }
+    var rng = SplitMix64(seed: try SplitMix64.parseSeed("18446744073709551615"))
+    #expect(try rng.nextBelow(1) == 0)
+    _ = try rng.nextBelow(UInt64.max)
+    #expect {
+        _ = try rng.nextBelow(0)
+    } throws: { err in
+        (err as? EngineError)?.code == .invalidArgument
+    }
+
+    // N4: MAX_SOLVE_MS = 2^53 - 1 across BOTH telemetry overloads
+    let maxMs = 9_007_199_254_740_991
+    let validRaw = RawSolveRecord(
+        handKey: "1,2,3,4",
+        deckType: "classic_1_9",
+        mathDots: 1,
+        solveMs: maxMs,
+        hintsUsed: 0,
+        solved: true
+    )
+    #expect(try validateSolveRecord(validRaw).solveMs == maxMs)
+    let validRec = SolveRecord(
+        handKey: "1,2,3,4",
+        deckType: .classic1to9,
+        mathDots: 1,
+        solveMs: maxMs,
+        hintsUsed: 0,
+        solved: true
+    )
+    #expect(try validateSolveRecord(validRec).solveMs == maxMs)
+
+    let badRaw = RawSolveRecord(
+        handKey: "1,2,3,4",
+        deckType: "classic_1_9",
+        mathDots: 1,
+        solveMs: maxMs + 1,
+        hintsUsed: 0,
+        solved: true
+    )
+    #expect(throws: EngineError(.invalidTelemetryRecord)) {
+        _ = try validateSolveRecord(badRaw)
+    }
+    let badRec = SolveRecord(
+        handKey: "1,2,3,4",
+        deckType: .classic1to9,
+        mathDots: 1,
+        solveMs: maxMs + 1,
+        hintsUsed: 0,
+        solved: true
+    )
+    #expect(throws: EngineError(.invalidTelemetryRecord)) {
+        _ = try validateSolveRecord(badRec)
+    }
+
+    // N6: compareAscii must not use Unicode-normalized == shortcut
+    #expect(compareAscii("\u{212A}", "K") > 0)
+    #expect(compareAscii("K", "\u{212A}") < 0)
+    #expect(compareAscii("\u{212A}", "\u{212A}") == 0)
+
+    // N7: negative additive sum swaps full bags including zero-valued terms
+    let neg = try canonicalizeAst(parseNormalizedExpr("((3 - 3) * 4 + 2) - 8"))
+    let pos = try canonicalizeAst(parseNormalizedExpr("8 - ((3 - 3) * 4 + 2)"))
+    #expect(neg.canonicalKey == "-:S([L(8)]|[L(2),P([L(4),S([L(3)]|[L(3)])]|[])])")
+    #expect(pos.canonicalKey == "+:S([L(8),P([L(4),S([L(3)]|[L(3)])]|[])]|[L(2)])")
+}

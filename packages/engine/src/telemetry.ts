@@ -71,6 +71,8 @@ function isValidDeckType(deckType: unknown): deckType is DeckType {
   );
 }
 
+export const MAX_SOLVE_MS = 9_007_199_254_740_991; // 2^53 - 1
+
 export function validateSolveRecord(record: unknown): SolveRecord {
   if (typeof record !== "object" || record === null || Array.isArray(record)) {
     throw new EngineError("INVALID_TELEMETRY_RECORD");
@@ -95,7 +97,8 @@ export function validateSolveRecord(record: unknown): SolveRecord {
     typeof solveMs !== "number" ||
     !Number.isInteger(solveMs) ||
     !Number.isSafeInteger(solveMs) ||
-    solveMs < 1
+    solveMs < 1 ||
+    solveMs > MAX_SOLVE_MS
   ) {
     throw new EngineError("INVALID_TELEMETRY_RECORD");
   }

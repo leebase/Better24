@@ -234,6 +234,99 @@ def py_canonical_key(ast: Any) -> str:
     return f"{prefix}:{key}"
 
 
+def py_rank_tuple(sol: dict[str, Any]) -> tuple[int, bool, bool, bool, bytes]:
+    return (
+        sol["complexityScore"],
+        sol["hasFraction"],
+        sol["hasNegative"],
+        sol["usesDiv"],
+        sol["expr"].encode("utf-8"),
+    )
+
+
+def py_format_rational(f: Fraction) -> dict[str, str]:
+    return {"num": str(f.numerator), "den": str(f.denominator)}
+
+
+def py_format_rational_disp(f: Fraction) -> str:
+    return str(f.numerator) if f.denominator == 1 else f"{f.numerator}/{f.denominator}"
+
+
+def py_find_first_leaf_pair(ast: Any) -> tuple[Fraction, str, Fraction, Fraction] | None:
+    if ast[0] == "leaf":
+        return None
+    _, op, l, r = ast
+    res = py_find_first_leaf_pair(l)
+    if res is not None:
+        return res
+    res = py_find_first_leaf_pair(r)
+    if res is not None:
+        return res
+    if l[0] == "leaf" and r[0] == "leaf":
+        lv = Fraction(l[1], 1)
+        rv = Fraction(r[1], 1)
+        if op == "add":
+            val = lv + rv
+        elif op == "sub":
+            val = lv - rv
+        elif op == "mul":
+            val = lv * rv
+        else:
+            val = lv / rv
+        return lv, op, rv, val
+    return None
+
+
+def py_expected_hints(solvable: bool, pref_summary: dict[str, Any] | None, pref_ast: Any, distinct_cnt: int) -> list[dict[str, Any]]:
+    if not solvable or pref_summary is None or pref_ast is None:
+        return [
+            {
+                "solvable": False,
+                "tier": t,
+                "kind": "unsolvable",
+                "message": "No solution exists for this hand.",
+            }
+            for t in (1, 2, 3)
+        ]
+    op_labels = {
+        "add": ("+", "addition (+)"),
+        "sub": ("−", "subtraction (−)"),
+        "mul": ("×", "multiplication (×)"),
+        "div": ("÷", "division (÷)"),
+    }
+    root_op = pref_ast[1]
+    h1 = {
+        "solvable": True,
+        "tier": 1,
+        "kind": "last_step_op",
+        "op": root_op,
+        "message": f"Final step uses {op_labels[root_op][1]}",
+    }
+    pair = py_find_first_leaf_pair(pref_ast)
+    assert pair is not None
+    lv, fop, rv, rval = pair
+    h2 = {
+        "solvable": True,
+        "tier": 2,
+        "kind": "first_step",
+        "left": py_format_rational(lv),
+        "op": fop,
+        "right": py_format_rational(rv),
+        "result": py_format_rational(rval),
+        "message": f"Try combining {py_format_rational_disp(lv)} {op_labels[fop][0]} {py_format_rational_disp(rv)} = {py_format_rational_disp(rval)}",
+    }
+    noun = "solution" if distinct_cnt == 1 else "solutions"
+    h3 = {
+        "solvable": True,
+        "tier": 3,
+        "kind": "full_solution",
+        "expr": pref_summary["expr"],
+        "distinctSolutionCount": distinct_cnt,
+        "message": f"{pref_summary['expr']} = 24 ({distinct_cnt} distinct {noun})",
+    }
+    return [h1, h2, h3]
+
+
 def py_independent_solve_hand(hand: list[int]) -> dict[str, Any]:
     """Independent recursive tree enumeration over 4-element tuple in Python."""
     # Each state element: (val: Fraction, has_frac, has_neg, uses_div, add_mul_only, score, is_bin, ast)
@@ -242,7 +335,10 @@ def py_independent_solve_hand(hand: list[int]) -> dict[str, Any]:
         for x in hand
     ]
 
-    sol_keys: set[str] = set()
+    by_key: dict[str, tuple[dict[str, Any], Any]] = {}
+    best_overall: tuple[dict[str, Any], Any] | None = None
+    best_add_mul: tuple[dict[str, Any], Any] | None = None
+    best_no_frac: tuple[dict[str, Any], Any] | None = None
     any_sol = False
     req_frac = True
     req_neg = True
@@ -251,8 +347,9 @@ def py_independent_solve_hand(hand: list[int]) -> dict[str, Any]:
 
     def dfs(pool: list[Any]) -> None:
         nonlocal any_sol, req_frac, req_neg, add_mul_ok, min_score
+        nonlocal best_overall, best_add_mul, best_no_frac
         if len(pool) == 1:
-            val, hf, hn, _, amo, sc, _, ast = pool[0]
+            val, hf, hn, ud, amo, sc, _, ast = pool[0]
             if val == 24:
                 any_sol = True
                 if not hf:
@@ -263,7 +360,26 @@ def py_independent_solve_hand(hand: list[int]) -> dict[str, Any]:
                     add_mul_ok = True
                 if sc < min_score:
                     min_score = sc
-                sol_keys.add(py_canonical_key(ast))
+                ckey = py_canonical_key(ast)
+                summary = {
+                    "canonicalKey": ckey,
+                    "expr": py_format_ast(ast),
+                    "complexityScore": sc,
+                    "hasFraction": hf,
+                    "hasNegative": hn,
+                    "usesDiv": ud,
+                    "addMulOnly": amo,
+                }
+                rk = py_rank_tuple(summary)
+                prev = by_key.get(ckey)
+                if prev is None or rk < py_rank_tuple(prev[0]):
+                    by_key[ckey] = (summary, ast)
+                if best_overall is None or rk < py_rank_tuple(best_overall[0]):
+                    best_overall = (summary, ast)
+                if amo and (best_add_mul is None or rk < py_rank_tuple(best_add_mul[0])):
+                    best_add_mul = (summary, ast)
+                if not hf and (best_no_frac is None or rk < py_rank_tuple(best_no_frac[0])):
+                    best_no_frac = (summary, ast)
             return
 
         n = len(pool)
@@ -303,7 +419,7 @@ def py_independent_solve_hand(hand: list[int]) -> dict[str, Any]:
                     dfs(rest + [nxt])
 
     dfs(items)
-    if not any_sol:
+    if not any_sol or best_overall is None:
         return {
             "solvable": False,
             "distinctSolutionCount": 0,
@@ -312,15 +428,25 @@ def py_independent_solve_hand(hand: list[int]) -> dict[str, Any]:
             "addMulOnlySolvable": False,
             "minComplexityScore": None,
             "difficultyDots": None,
+            "preferredSolution": None,
+            "solutions": [],
+            "_preferredAst": None,
+            "_easyMedium": None,
+            "_hints": py_expected_hints(False, None, None, 0),
         }
 
-    cnt = len(sol_keys)
+    solutions = [
+        v[0] for _, v in sorted(by_key.items(), key=lambda kv: kv[0].encode("utf-8"))
+    ]
+    cnt = len(solutions)
     if req_frac or req_neg or (cnt == 1 and min_score >= 7) or min_score >= 9:
         dots = 3
     elif add_mul_ok or (cnt >= 5 and min_score <= 5):
         dots = 1
     else:
         dots = 2
+    pref_sum, pref_ast = best_overall
+    easy_med = best_add_mul or best_no_frac or best_overall
     return {
         "solvable": True,
         "distinctSolutionCount": cnt,
@@ -329,6 +455,155 @@ def py_independent_solve_hand(hand: list[int]) -> dict[str, Any]:
         "addMulOnlySolvable": add_mul_ok,
         "minComplexityScore": min_score,
         "difficultyDots": dots,
+        "preferredSolution": pref_sum,
+        "solutions": solutions,
+        "_preferredAst": pref_ast,
+        "_easyMedium": easy_med,
+        "_hints": py_expected_hints(True, pref_sum, pref_ast, cnt),
+    }
+
+
+def py_shuffle_in_place(items: list[Any], seed: int) -> list[Any]:
+    s = seed
+    for i in range(len(items) - 1, 0, -1):
+        n = i + 1
+        threshold = (U64_MOD - n) % n
+        while True:
+            s, r = py_splitmix64_next(s)
+            if r >= threshold:
+                j = r % n
+                break
+        items[i], items[j] = items[j], items[i]
+    return items
+
+
+def py_deal_classic(all_495_items: list[dict[str, Any]], seed: int, diff_filter: str | int, limit: int | None) -> dict[str, Any]:
+    filtered = [
+        item["analysis"]
+        for item in all_495_items
+        if item["analysis"]["solvable"] and (diff_filter == "all" or item["analysis"]["difficultyDots"] == diff_filter)
+    ]
+    if not filtered:
+        return {"hands": [], "exhausted": True}
+    shuffled = list(filtered)
+    py_shuffle_in_place(shuffled, seed)
+    cnt = len(shuffled) if limit is None else min(limit, len(shuffled))
+    hands = []
+    rots = [0, 90, 180, 270]
+    for i in range(cnt):
+        a = shuffled[i]
+        h = a["hand"]
+        slots = [{"value": h[k], "redHighlight": h[k] in (6, 9), "rotationDeg": rots[k]} for k in range(4)]
+        hands.append({"hand": h, "handKey": a["handKey"], "slots": slots, "analysis": a})
+    return {"hands": hands, "exhausted": cnt >= len(shuffled)}
+
+
+def py_deal_playing_cards(deck_type: str, seed: int, guaranteed_solvable: bool, limit: int | None) -> dict[str, Any]:
+    max_rank = 10 if deck_type == "playing_cards_a10" else 13
+    deck = [
+        {"id": f"{rank}_{suit}", "rank": rank, "suit": suit}
+        for rank in range(1, max_rank + 1)
+        for suit in ("spades", "hearts", "diamonds", "clubs")
+    ]
+    py_shuffle_in_place(deck, seed)
+    total_blocks = len(deck) // 4
+    hands = []
+    block = 0
+    while block < total_blocks:
+        if limit is not None and len(hands) >= limit:
+            break
+        base = block * 4
+        block += 1
+        cards = deck[base : base + 4]
+        hand = [c["rank"] for c in cards]
+        solved = py_independent_solve_hand(hand)
+        if guaranteed_solvable and not solved["solvable"]:
+            continue
+        hands.append({"cards": cards, "hand": hand})
+    return {"hands": hands, "exhausted": block >= total_blocks}
+
+
+def py_simulate_bot(seed: int, hand: list[int], skill: str, solved_cache: dict[tuple[int, ...], dict[str, Any]]) -> dict[str, Any]:
+    key = tuple(hand)
+    if key not in solved_cache:
+        solved_cache[key] = py_independent_solve_hand(hand)
+    solved = solved_cache[key]
+    if not solved["solvable"]:
+        return {
+            "willSolve": False,
+            "claimTimeMs": 0,
+            "solveDurationMs": 0,
+            "chosenSolution": None,
+            "executionSteps": [],
+        }
+    table = {
+        ("easy", 1): (85, 85, 7000, 13000, 2500, 4500),
+        ("easy", 2): (60, 60, 10000, 18000, 3500, 6000),
+        ("easy", 3): (30, 15, 14000, 24000, 4500, 7500),
+        ("medium", 1): (95, 95, 4500, 8500, 1800, 3200),
+        ("medium", 2): (80, 80, 6500, 12500, 2400, 4200),
+        ("medium", 3): (55, 35, 9500, 16500, 3200, 5500),
+        ("hard", 1): (99, 99, 2800, 5200, 1200, 2200),
+        ("hard", 2): (92, 92, 4000, 7500, 1600, 2800),
+        ("hard", 3): (80, 70, 5500, 10500, 2200, 3800),
+        ("master", 1): (100, 100, 1600, 3000, 800, 1400),
+        ("master", 2): (98, 98, 2200, 4200, 1000, 1800),
+        ("master", 3): (95, 92, 3000, 5800, 1400, 2400),
+    }
+    base_pct, frac_pct, cmin, cmax, smin, smax = table[(skill, solved["difficultyDots"])]
+    eff_pct = frac_pct if solved["requiresFraction"] else base_pct
+
+    s = seed
+    def next_below(n: int) -> int:
+        nonlocal s
+        thresh = (U64_MOD - n) % n
+        while True:
+            s, r = py_splitmix64_next(s)
+            if r >= thresh:
+                return r % n
+
+    roll = next_below(100)
+    if roll >= eff_pct:
+        return {
+            "willSolve": False,
+            "claimTimeMs": 0,
+            "solveDurationMs": 0,
+            "chosenSolution": None,
+            "executionSteps": [],
+        }
+    claim_ms = cmin + next_below(cmax - cmin + 1)
+    solve_ms = smin + next_below(smax - smin + 1)
+    if skill in ("easy", "medium"):
+        chosen_sol, chosen_ast = solved["_easyMedium"]
+    else:
+        chosen_sol, chosen_ast = solved["preferredSolution"], solved["_preferredAst"]
+
+    used = [False, False, False, False]
+    steps = []
+    next_id = 4
+
+    def visit(node: Any) -> int:
+        nonlocal next_id
+        if node[0] == "leaf":
+            for idx_i in range(4):
+                if not used[idx_i] and hand[idx_i] == node[1]:
+                    used[idx_i] = True
+                    return idx_i
+            raise AssertionError("Leaf mismatch")
+        lid = visit(node[2])
+        rid = visit(node[3])
+        steps.append({"leftTileId": lid, "op": node[1], "rightTileId": rid})
+        nid = next_id
+        next_id += 1
+        return nid
+
+    visit(chosen_ast)
+    return {
+        "willSolve": True,
+        "claimTimeMs": claim_ms,
+        "solveDurationMs": solve_ms,
+        "chosenSolution": chosen_sol,
+        "executionSteps": steps,
     }
 
 
@@ -392,6 +667,10 @@ def build_manifest() -> tuple[list[dict[str, Any]], dict[str, list[int]]]:
         ("1", str(-M - 1)),
         ("0", "0"),
         ("99999999999999999999999999999999999999999", "1"),
+        (str(1 << 129), str(1 << 67)),
+        (str(1 << 129), "0"),
+        (str(M * 2), "2"),
+        ("+5", "0"),
     ]
     for num, den in rational_norms:
         add("rational_norm", {"cmd": "rational_norm", "num": num, "den": den})
@@ -411,6 +690,8 @@ def build_manifest() -> tuple[list[dict[str, Any]], dict[str, list[int]]]:
         "(8 - 4) * (3 - 3)",
         "(10 - 2) * (12 / 4)",
         "(2 - 10) * (12 / 4)",
+        "((3 - 3) * 4 + 2) - 8",
+        "8 - ((3 - 3) * 4 + 2)",
     ]
     for expr in canon_exprs:
         add("canonical_ast", {"cmd": "canonical_ast", "expr": expr})
@@ -494,14 +775,18 @@ def build_manifest() -> tuple[list[dict[str, Any]], dict[str, list[int]]]:
     for hand, inp in parser_cases:
         add("verify_expr", {"cmd": "verify_expr", "hand": hand, "input": inp})
 
-    # 7. Pinned SplitMix64 raw draws & nextBelow
+    # 7. Pinned SplitMix64 raw draws, strict seed parsing (N2) & nextBelow (N3)
     for seed in ["0", "1", "42", "18446744073709551615"]:
         add("splitmix_draws", {"cmd": "splitmix_draws", "seed": seed, "count": 64})
+    for bad_seed in ["", "+5", "-0", "0x10", " 42 ", "01", "18446744073709551616"]:
+        add("splitmix_bad_seed", {"cmd": "splitmix_draws", "seed": bad_seed, "count": 1})
     add("splitmix_next_below", {
         "cmd": "splitmix_next_below",
         "seed": "42",
         "bounds": ["1", "2", "3", "7", "100", "1000000007", "9223372036854775809", "18446744073709551615"],
     })
+    for bnd in ["0", "1", "18446744073709551615", "18446744073709551616"]:
+        add("splitmix_next_below_bounds", {"cmd": "splitmix_next_below", "seed": "42", "bounds": [bnd]})
 
     # 8. Pinned Bot decision vectors (60 cases: 4 skills * 5 hands * 3 seeds)
     bot_hands = [
@@ -550,6 +835,13 @@ def build_manifest() -> tuple[list[dict[str, Any]], dict[str, list[int]]]:
             {"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 1, "solveMs": 101, "hintsUsed": 0, "solved": True},
         ],
     })
+    # Max safe solveMs boundary (N4)
+    add("telemetry_max_solve_ms", {
+        "cmd": "telemetry_summarize",
+        "records": [
+            {"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 1, "solveMs": 9007199254740991, "hintsUsed": 0, "solved": True},
+        ],
+    })
     # Invalid telemetry records
     invalid_records = [
         [{"handKey": "8,3,3,8", "deckType": "classic_1_9", "mathDots": 3, "solveMs": 100, "hintsUsed": 0, "solved": True}],
@@ -559,6 +851,7 @@ def build_manifest() -> tuple[list[dict[str, Any]], dict[str, list[int]]]:
         [{"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 4, "solveMs": 100, "hintsUsed": 0, "solved": True}],
         [{"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 1, "solveMs": 0, "hintsUsed": 0, "solved": True}],
         [{"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 1, "solveMs": -5, "hintsUsed": 0, "solved": True}],
+        [{"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 1, "solveMs": 9007199254740992, "hintsUsed": 0, "solved": True}],
         [{"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 1, "solveMs": 100, "hintsUsed": 4, "solved": True}],
         [{"handKey": "1,2,3,4", "deckType": "classic_1_9", "mathDots": 1, "solveMs": 100, "hintsUsed": -1, "solved": True}],
     ]
@@ -663,6 +956,8 @@ def main() -> int:
         if a["solvable"]:
             solvable_count += 1
             assert len(a["solutions"]) == a["distinctSolutionCount"]
+            assert a["solutions"] == py_expected["solutions"], f"Solutions mismatch on {hand}"
+            assert a["preferredSolution"] == py_expected["preferredSolution"], f"Preferred mismatch on {hand}"
             total_canonical_solutions_495 += len(a["solutions"])
             for sol in a["solutions"]:
                 verify_solution_soundness(hand, sol)
@@ -673,57 +968,61 @@ def main() -> int:
 
         dots_counter[a["difficultyDots"]] += 1
 
-        # Verify hints structure
+        # Verify hints structure (N5: exact tiers 1, 2, 3 match Python oracle)
         hints = item["hints"]
         assert len(hints) == 3
-        if not a["solvable"]:
-            for t, h in enumerate(hints, 1):
-                assert h == {
-                    "solvable": False,
-                    "tier": t,
-                    "kind": "unsolvable",
-                    "message": "No solution exists for this hand.",
-                }
-        else:
-            assert hints[0]["kind"] == "last_step_op"
-            assert hints[1]["kind"] == "first_step"
-            assert hints[2]["kind"] == "full_solution"
-            n_sol = a["distinctSolutionCount"]
-            noun = "solution" if n_sol == 1 else "solutions"
-            assert hints[2]["message"] == f"{a['preferredSolution']['expr']} = 24 ({n_sol} distinct {noun})"
+        assert hints == py_expected["_hints"], f"Hints mismatch on {hand}: {hints} vs {py_expected['_hints']}"
 
     assert solvable_count == 404, f"Expected 404 solvable, got {solvable_count}"
     assert unsolvable_count == 91, f"Expected 91 unsolvable, got {unsolvable_count}"
 
-    # 3. Independent soundness verification on 100+ dealt Playing-Card hands
+    # 3. Independent soundness, exact shuffled deal & zero-extra-RNG-draw verification (N5)
     a10_hands_checked = 0
     ak_hands_checked = 0
-    for idx in tags["decks_a10_false"] + tags["decks_a10_true"]:
-        res = parsed[idx]["result"]
-        assert res["exhausted"] is True
-        for dealt in res["hands"]:
+    for idx_false, idx_true in zip(tags["decks_a10_false"], tags["decks_a10_true"]):
+        seed_val = int(cmds[idx_false]["seed"])
+        res_f = parsed[idx_false]["result"]
+        res_t = parsed[idx_true]["result"]
+        assert res_f["exhausted"] is True and res_t["exhausted"] is True
+        py_f = py_deal_playing_cards("playing_cards_a10", seed_val, False, None)
+        py_t = py_deal_playing_cards("playing_cards_a10", seed_val, True, None)
+        assert [{"cards": h["cards"], "hand": h["hand"]} for h in res_f["hands"]] == py_f["hands"]
+        assert [{"cards": h["cards"], "hand": h["hand"]} for h in res_t["hands"]] == py_t["hands"]
+        # Zero extra RNG draws check: guaranteedSolvable=True must be exact filter of guaranteedSolvable=False
+        assert res_t["hands"] == [h for h in res_f["hands"] if h["analysis"]["solvable"]]
+        for dealt in res_f["hands"] + res_t["hands"]:
             a10_hands_checked += 1
             a = dealt["analysis"]
             assert [c["rank"] for c in dealt["cards"]] == dealt["hand"]
-            if idx in tags["decks_a10_true"]:
-                assert a["solvable"] is True
             for sol in a["solutions"]:
                 verify_solution_soundness(dealt["hand"], sol)
-    for idx in tags["decks_ak_false"] + tags["decks_ak_true"]:
-        res = parsed[idx]["result"]
-        assert res["exhausted"] is True
-        for dealt in res["hands"]:
+
+    for idx_false, idx_true in zip(tags["decks_ak_false"], tags["decks_ak_true"]):
+        seed_val = int(cmds[idx_false]["seed"])
+        res_f = parsed[idx_false]["result"]
+        res_t = parsed[idx_true]["result"]
+        assert res_f["exhausted"] is True and res_t["exhausted"] is True
+        py_f = py_deal_playing_cards("playing_cards_ak", seed_val, False, None)
+        py_t = py_deal_playing_cards("playing_cards_ak", seed_val, True, None)
+        assert [{"cards": h["cards"], "hand": h["hand"]} for h in res_f["hands"]] == py_f["hands"]
+        assert [{"cards": h["cards"], "hand": h["hand"]} for h in res_t["hands"]] == py_t["hands"]
+        assert res_t["hands"] == [h for h in res_f["hands"] if h["analysis"]["solvable"]]
+        for dealt in res_f["hands"] + res_t["hands"]:
             ak_hands_checked += 1
             a = dealt["analysis"]
             assert [c["rank"] for c in dealt["cards"]] == dealt["hand"]
-            if idx in tags["decks_ak_true"]:
-                assert a["solvable"] is True
             for sol in a["solutions"]:
                 verify_solution_soundness(dealt["hand"], sol)
 
     assert a10_hands_checked >= 50 and ak_hands_checked >= 50
 
-    # Verify classic deck presentation metadata & exhaustion
+    # Verify exact classic deck shuffled deals & presentation metadata
+    for tag_name in ("decks_classic_all", "decks_classic_1", "decks_classic_2", "decks_classic_3", "decks_classic_0"):
+        idx_c = tags[tag_name][0]
+        cmd_c = cmds[idx_c]
+        py_c = py_deal_classic(items_495, int(cmd_c["seed"]), cmd_c["difficultyFilter"], cmd_c["limit"])
+        assert parsed[idx_c]["result"] == py_c, f"Classic deal mismatch for {tag_name}"
+
     c3 = parsed[tags["decks_classic_3"][0]]["result"]
     assert c3["exhausted"] is True
     assert len(c3["hands"]) == dots_counter[3]
@@ -755,6 +1054,10 @@ def main() -> int:
     assert r_norms[3] == {"ok": False, "error": "OVERFLOW"}
     assert r_norms[4] == {"ok": False, "error": "DIV_BY_ZERO"}
     assert r_norms[5] == {"ok": False, "error": "OVERFLOW"}
+    assert r_norms[6] == {"ok": False, "error": "OVERFLOW"}
+    assert r_norms[7] == {"ok": False, "error": "DIV_BY_ZERO"}
+    assert r_norms[8] == {"ok": False, "error": "OVERFLOW"}
+    assert r_norms[9] == {"ok": False, "error": "INVALID_ARGUMENT"}
 
     # 5. Pinned Canonical AST results
     c_asts = [parsed[i] for i in tags["canonical_ast"]]
@@ -765,6 +1068,8 @@ def main() -> int:
     assert c_asts[4]["normalizedExpr"] == "8 * (3 / 2) * 2"
     assert c_asts[5]["normalizedExpr"] == "8 / (3 - 8 / 3)"
     assert c_asts[9]["canonicalKey"] == c_asts[10]["canonicalKey"]
+    assert c_asts[13]["canonicalKey"] == "-:S([L(8)]|[L(2),P([L(4),S([L(3)]|[L(3)])]|[])])"
+    assert c_asts[14]["canonicalKey"] == "+:S([L(8),P([L(4),S([L(3)]|[L(3)])]|[])]|[L(2)])"
 
     # 6. Pinned Reducer sequence assertions
     red1 = parsed[tags["reducer_solve_undo_reset"][0]]["steps"]
@@ -810,18 +1115,28 @@ def main() -> int:
         else:
             assert res == {"ok": False, "error": exp[1]}, f"Parser mismatch: {res} vs {exp}"
 
-    # 8. Independent SplitMix64 verification
+    # 8. Independent SplitMix64 verification (N2, N3)
     for idx, seed in zip(tags["splitmix_draws"], [0, 1, 42, (1 << 64) - 1]):
         assert parsed[idx]["draws"] == py_splitmix64_draws(seed, 64)
+    for idx in tags["splitmix_bad_seed"]:
+        assert parsed[idx] == {"ok": False, "error": "INVALID_ARGUMENT"}
     assert parsed[tags["splitmix_next_below"][0]]["values"] == py_splitmix64_next_below(
         42, [1, 2, 3, 7, 100, 1000000007, 9223372036854775809, 18446744073709551615]
     )
+    nb_bounds = [parsed[i] for i in tags["splitmix_next_below_bounds"]]
+    assert nb_bounds[0] == {"ok": False, "error": "INVALID_ARGUMENT"}
+    assert nb_bounds[1] == {"ok": True, "values": ["0"]}
+    assert nb_bounds[2] == {"ok": True, "values": py_splitmix64_next_below(42, [(1 << 64) - 1])}
+    assert nb_bounds[3] == {"ok": False, "error": "INVALID_ARGUMENT"}
 
-    # 9. Bot decision replay verification (including replay through reducer CLI!)
+    # 9. Bot decision independent oracle & replay verification (N5)
+    bot_solved_cache: dict[tuple[int, ...], dict[str, Any]] = {}
     replay_cmds = []
     bot_vectors = [parsed[i]["decision"] for i in tags["bot_decision"]]
     bot_inputs = [cmds[i] for i in tags["bot_decision"]]
     for inp, dec in zip(bot_inputs, bot_vectors):
+        py_dec = py_simulate_bot(int(inp["seed"]), inp["hand"], inp["skillLevel"], bot_solved_cache)
+        assert dec == py_dec, f"Bot decision mismatch for {inp}: {dec} vs {py_dec}"
         if inp["hand"] == [1, 1, 1, 1]:
             assert dec == {
                 "willSolve": False,
@@ -867,6 +1182,9 @@ def main() -> int:
 
     t_floor = parsed[tags["telemetry_floor_median"][0]]["summary"]
     assert t_floor["tiers"][0]["medianSolveMs"] == 100
+
+    t_max = parsed[tags["telemetry_max_solve_ms"][0]]["summary"]
+    assert t_max["tiers"][0]["medianSolveMs"] == 9007199254740991
 
     for idx in tags["telemetry_invalid"]:
         assert parsed[idx] == {"ok": False, "error": "INVALID_TELEMETRY_RECORD"}

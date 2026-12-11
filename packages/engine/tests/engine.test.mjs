@@ -2,11 +2,13 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   EngineError,
+  MAX_SOLVE_MS,
   RATIONAL_MAX,
   SplitMix64,
   addRational,
   applyStep,
   canonicalizeAst,
+  compareAscii,
   createReducerState,
   dealClassicDeck,
   dealPlayingCardDeck,
@@ -17,12 +19,15 @@ import {
   getHint,
   makeRational,
   parseNormalizedExpr,
+  parseRationalStrings,
+  parseU64Seed,
   resetReducerState,
   simulateBotDecision,
   solveHand,
   subRational,
   summarizeTelemetry,
   undoStep,
+  validateSolveRecord,
   verifyExpression,
 } from "../src/index.ts";
 
@@ -215,5 +220,89 @@ describe("Hints, Decks, Bots & Telemetry A6-A9", () => {
 
     const rng = new SplitMix64(0n);
     assert.equal(rng.nextU64(), 16294208416658607535n);
+  });
+});
+
+describe("Phase 1 Hardening N1-N7", () => {
+  it("N1: enforces raw |x| <= Int64.max before GCD reduction with syntax -> DIV_BY_ZERO -> OVERFLOW", () => {
+    const pow129 = (1n << 129n).toString();
+    const pow67 = (1n << 67n).toString();
+    const doubleMax = (RATIONAL_MAX * 2n).toString();
+
+    assert.throws(
+      () => parseRationalStrings(pow129, pow67),
+      (err) => err instanceof EngineError && err.code === "OVERFLOW",
+    );
+    assert.throws(
+      () => parseRationalStrings(pow129, "0"),
+      (err) => err instanceof EngineError && err.code === "DIV_BY_ZERO",
+    );
+    assert.throws(
+      () => parseRationalStrings(doubleMax, "2"),
+      (err) => err instanceof EngineError && err.code === "OVERFLOW",
+    );
+    assert.throws(
+      () => parseRationalStrings("+5", "0"),
+      (err) => err instanceof EngineError && err.code === "INVALID_ARGUMENT",
+    );
+  });
+
+  it("N2-N3: enforces canonical unsigned seed grammar and 1 <= nextBelow <= 2^64 - 1", () => {
+    for (const bad of ["", "+5", "-0", "0x10", " 42 ", "01", "18446744073709551616"]) {
+      assert.throws(
+        () => new SplitMix64(bad),
+        (err) => err instanceof EngineError && err.code === "INVALID_ARGUMENT",
+      );
+      assert.throws(
+        () => parseU64Seed(bad),
+        (err) => err instanceof EngineError && err.code === "INVALID_ARGUMENT",
+      );
+    }
+    const rng = new SplitMix64("18446744073709551615");
+    assert.equal(rng.nextBelow(1n), 0n);
+    assert.ok(rng.nextBelow((1n << 64n) - 1n) >= 0n);
+    assert.throws(
+      () => rng.nextBelow(0n),
+      (err) => err instanceof EngineError && err.code === "INVALID_ARGUMENT",
+    );
+    assert.throws(
+      () => rng.nextBelow(1n << 64n),
+      (err) => err instanceof EngineError && err.code === "INVALID_ARGUMENT",
+    );
+  });
+
+  it("N4: enforces MAX_SOLVE_MS = 2^53 - 1", () => {
+    const ok = validateSolveRecord({
+      handKey: "1,2,3,4",
+      deckType: "classic_1_9",
+      mathDots: 1,
+      solveMs: MAX_SOLVE_MS,
+      hintsUsed: 0,
+      solved: true,
+    });
+    assert.equal(ok.solveMs, 9_007_199_254_740_991);
+    assert.throws(
+      () =>
+        validateSolveRecord({
+          handKey: "1,2,3,4",
+          deckType: "classic_1_9",
+          mathDots: 1,
+          solveMs: MAX_SOLVE_MS + 1,
+          hintsUsed: 0,
+          solved: true,
+        }),
+      (err) => err instanceof EngineError && err.code === "INVALID_TELEMETRY_RECORD",
+    );
+  });
+
+  it("N6-N7: bytewise UTF-8 comparison and negative additive full-bag swap with zero term", () => {
+    assert.ok(compareAscii("\u212A", "K") > 0);
+    assert.ok(compareAscii("K", "\u212A") < 0);
+    assert.equal(compareAscii("\u212A", "\u212A"), 0);
+
+    const neg = canonicalizeAst(parseNormalizedExpr("((3 - 3) * 4 + 2) - 8"));
+    const pos = canonicalizeAst(parseNormalizedExpr("8 - ((3 - 3) * 4 + 2)"));
+    assert.equal(neg.canonicalKey, "-:S([L(8)]|[L(2),P([L(4),S([L(3)]|[L(3)])]|[])])");
+    assert.equal(pos.canonicalKey, "+:S([L(8),P([L(4),S([L(3)]|[L(3)])]|[])]|[L(2)])");
   });
 });

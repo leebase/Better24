@@ -2,12 +2,25 @@ import { EngineError } from "./rational.ts";
 
 const U64_MASK = 0xffffffffffffffffn;
 const U64_MOD = 1n << 64n;
+const U64_MAX = U64_MOD - 1n;
 
 export class SplitMix64 {
   private state: bigint;
 
   constructor(seed: bigint | number | string) {
-    const s = typeof seed === "bigint" ? seed : BigInt(seed);
+    let s: bigint;
+    if (typeof seed === "bigint") {
+      s = seed;
+    } else if (typeof seed === "string") {
+      s = parseU64Seed(seed);
+    } else if (typeof seed === "number") {
+      if (!Number.isSafeInteger(seed) || seed < 0) {
+        throw new EngineError("INVALID_ARGUMENT", "Seed must be uint64");
+      }
+      s = BigInt(seed);
+    } else {
+      throw new EngineError("INVALID_ARGUMENT", "Seed must be uint64");
+    }
     if (s < 0n || s >= U64_MOD) {
       throw new EngineError("INVALID_ARGUMENT", "Seed must be uint64");
     }
@@ -24,14 +37,11 @@ export class SplitMix64 {
   }
 
   /**
-   * Unbiased uniform integer in [0, n - 1] for 1 <= n <= 2^64.
+   * Unbiased uniform integer in [0, n - 1] for 1 <= n <= 2^64 - 1.
    */
   nextBelow(n: bigint): bigint {
-    if (n < 1n || n > U64_MOD) {
+    if (n < 1n || n > U64_MAX) {
       throw new EngineError("INVALID_ARGUMENT", "nextBelow bound out of range");
-    }
-    if (n === U64_MOD) {
-      return this.nextU64();
     }
     const threshold = (U64_MOD - n) % n;
     while (true) {
@@ -57,7 +67,7 @@ export class SplitMix64 {
 }
 
 export function parseU64Seed(seedStr: string): bigint {
-  if (!/^(?:0|[1-9][0-9]*)$/.test(seedStr)) {
+  if (typeof seedStr !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(seedStr)) {
     throw new EngineError("INVALID_ARGUMENT", "Seed must be canonical unsigned decimal string");
   }
   const s = BigInt(seedStr);

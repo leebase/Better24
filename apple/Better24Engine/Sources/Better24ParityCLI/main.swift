@@ -451,7 +451,7 @@ private func executeCommand(_ cmdObj: [String: JSONVal]) -> String {
             var vals: [String] = []
             vals.reserveCapacity(bounds.count)
             for bVal in bounds {
-                guard let bStr = bVal.stringValue, let bound = UInt64(bStr) else {
+                guard let bStr = bVal.stringValue, let bound = try? SplitMix64.parseSeed(bStr) else {
                     return CanonicalJSON.serializeError("INVALID_ARGUMENT")
                 }
                 vals.append(CanonicalJSON.encodeString(String(try rng.nextBelow(bound))))

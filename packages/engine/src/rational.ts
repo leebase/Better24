@@ -132,7 +132,17 @@ export function parseRationalStrings(numStr: string, denStr: string): Rational {
   if (!CANONICAL_INT_RE.test(numStr) || !CANONICAL_INT_RE.test(denStr)) {
     throw new EngineError("INVALID_ARGUMENT", "Invalid rational decimal string");
   }
-  return makeRational(BigInt(numStr), BigInt(denStr));
+  const num = BigInt(numStr);
+  const den = BigInt(denStr);
+  if (den === 0n) {
+    throw new EngineError("DIV_BY_ZERO");
+  }
+  const absNum = num < 0n ? -num : num;
+  const absDen = den < 0n ? -den : den;
+  if (absNum > RATIONAL_MAX || absDen > RATIONAL_MAX) {
+    throw new EngineError("OVERFLOW");
+  }
+  return makeRational(num, den);
 }
 
 export function addRational(a: Rational, b: Rational): Rational {

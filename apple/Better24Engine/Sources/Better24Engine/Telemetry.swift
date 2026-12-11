@@ -108,11 +108,13 @@ public func isValidHandKey(_ handKey: String) -> Bool {
     return nums[0] <= nums[1] && nums[1] <= nums[2] && nums[2] <= nums[3]
 }
 
+public let maxTelemetrySolveMs = 9_007_199_254_740_991
+
 public func validateSolveRecord(_ raw: RawSolveRecord) throws(EngineError) -> SolveRecord {
     guard let handKey = raw.handKey, isValidHandKey(handKey),
           let deckStr = raw.deckType, let deckType = DeckType(rawValue: deckStr),
           let mathDots = raw.mathDots, mathDots >= 1 && mathDots <= 3,
-          let solveMs = raw.solveMs, solveMs >= 1,
+          let solveMs = raw.solveMs, solveMs >= 1 && solveMs <= maxTelemetrySolveMs,
           let hintsUsed = raw.hintsUsed, hintsUsed >= 0 && hintsUsed <= 3,
           let solved = raw.solved else {
         throw EngineError(.invalidTelemetryRecord)
@@ -130,7 +132,7 @@ public func validateSolveRecord(_ raw: RawSolveRecord) throws(EngineError) -> So
 public func validateSolveRecord(_ record: SolveRecord) throws(EngineError) -> SolveRecord {
     guard isValidHandKey(record.handKey),
           record.mathDots >= 1 && record.mathDots <= 3,
-          record.solveMs >= 1,
+          record.solveMs >= 1 && record.solveMs <= maxTelemetrySolveMs,
           record.hintsUsed >= 0 && record.hintsUsed <= 3 else {
         throw EngineError(.invalidTelemetryRecord)
     }

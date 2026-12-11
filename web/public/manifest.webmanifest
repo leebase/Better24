@@ -1,0 +1,19 @@
+{
+  "name": "Better24 — Exact 24 Card Game",
+  "short_name": "Better24",
+  "description": "Exact-rational 24 card game with Solo, Blitz, Bots, 4-Corner Tabletop, and Real-Time Friends play.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F172A",
+  "theme_color": "#164A37",
+  "icons": [
+    {
+      "src": "/assets/icon/app-icon-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -149,6 +149,9 @@ function executeCommand(cmdObj) {
         const rng = new SplitMix64(seed);
         const values = [];
         for (const boundStr of cmdObj.bounds) {
+          if (typeof boundStr !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(boundStr)) {
+            return serializeError("INVALID_ARGUMENT");
+          }
           const bound = BigInt(boundStr);
           values.push(JSON.stringify(rng.nextBelow(bound).toString()));
         }
