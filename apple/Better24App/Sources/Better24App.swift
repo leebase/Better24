@@ -81,12 +81,18 @@ struct Better24App: App {
         _prefsStore = State(initialValue: prefs)
         _soloStore = State(initialValue: solo)
         _tabletopStore = State(initialValue: tabletop)
+        prefs.reconcileLifecycle(isSceneActive: true, soloStore: solo, tabletopStore: tabletop)
     }
 
     var body: some Scene {
         WindowGroup {
             rootContentView
                 .onAppear {
+                    prefsStore.reconcileLifecycle(
+                        isSceneActive: scenePhase == .active,
+                        soloStore: soloStore,
+                        tabletopStore: tabletopStore
+                    )
                     let hasDeterministic = ProcessInfo.processInfo.arguments.contains("-UITestDeterministicHand")
                         || ProcessInfo.processInfo.arguments.contains("-UITestClassicHand")
                     if !hasDeterministic {
@@ -95,8 +101,11 @@ struct Better24App: App {
                     }
                 }
                 .onChange(of: scenePhase) { _, newPhase in
-                    soloStore.handleScenePhase(newPhase)
-                    tabletopStore.handleScenePhase(newPhase)
+                    prefsStore.reconcileLifecycle(
+                        isSceneActive: newPhase == .active,
+                        soloStore: soloStore,
+                        tabletopStore: tabletopStore
+                    )
                 }
                 .preferredColorScheme(prefsStore.activeDeck.isDark ? .dark : .light)
         }
@@ -137,19 +146,17 @@ struct Better24App: App {
                         soloStore.revealNextHint()
                     }
                 }
-                .keyboardShortcut("h", modifiers: .command)
+                .keyboardShortcut("h", modifiers: [.command, .shift])
                 .disabled(prefsStore.destination != .solo)
 
                 Divider()
 
                 Button("Solo & Arena") {
-                    prefsStore.destination = .solo
-                    prefsStore.updateLastMode(soloStore.mode.persistedMode)
+                    switchDestination(.solo)
                 }
 
                 Button("4-Sided Tabletop") {
-                    prefsStore.destination = .tabletop
-                    prefsStore.updateLastMode(.tabletop)
+                    switchDestination(.tabletop)
                 }
             }
 
@@ -181,9 +188,26 @@ struct Better24App: App {
     private var padOrMacContentView: some View {
         switch prefsStore.destination {
         case .solo:
-            PadWorkspaceView(prefs: prefsStore, soloStore: soloStore)
+            PadWorkspaceView(
+                prefs: prefsStore,
+                soloStore: soloStore,
+                onSelectDestination: { switchDestination($0) }
+            )
         case .tabletop:
-            PadTabletopView(prefs: prefsStore, store: tabletopStore)
+            PadTabletopView(
+                prefs: prefsStore,
+                store: tabletopStore,
+                onSelectDestination: { switchDestination($0) }
+            )
         }
+    }
+
+    private func switchDestination(_ newDestination: AppDestination) {
+        prefsStore.switchDestination(
+            newDestination,
+            soloStore: soloStore,
+            tabletopStore: tabletopStore,
+            isSceneActive: scenePhase == .active
+        )
     }
 }

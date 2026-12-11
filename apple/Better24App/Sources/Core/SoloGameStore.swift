@@ -121,6 +121,7 @@ public final class SoloGameStore {
 
     // Blitz 3-min state
     public static let blitzTotalDuration: Duration = .seconds(180)
+    public static let autoAdvanceDuration: Duration = .milliseconds(1500)
     public var blitzRemaining: Duration = SoloGameStore.blitzTotalDuration
     public var blitzDeadline: Duration?
     public var blitzScore: Int = 0
@@ -147,11 +148,19 @@ public final class SoloGameStore {
 
     // Monotonic generation token for strict stale-task cancellation (P2-A2)
     public private(set) var generationID: UInt64 = 0
+    private var blitzSessionID: UInt64 = 0
 
     private var dealTask: Task<Void, Never>?
     private var blitzTask: Task<Void, Never>?
     private var botTask: Task<Void, Never>?
+    private var botTaskToken: UUID?
     private var advanceTask: Task<Void, Never>?
+    private var advanceTaskToken: UUID?
+    private var advanceDeadline: Duration?
+    private var advanceRemaining: Duration?
+    private var hintTask: Task<Void, Never>?
+    private var hintTaskToken: UUID?
+    private var requestedHintTargetTier: Int = 0
 
     private var handActiveAccumulated: Duration = .zero
     private var handActiveStartedAt: Duration?
@@ -224,7 +233,7 @@ public final class SoloGameStore {
     }
 
     public func startNewSession(customSeed: UInt64? = nil) {
-        let myGen = bumpGenerationAndCancelTasks()
+        let myGen = bumpGenerationAndCancelAllTasks()
 
         deckQueue = []
         currentCardIndex = 0
@@ -234,6 +243,7 @@ public final class SoloGameStore {
         selectedOp = nil
         statusBanner = nil
         revealedHintTier = 0
+        requestedHintTargetTier = 0
         hintMessages = []
         isCardCompleted = false
         sessionSolvedCount = 0
@@ -284,7 +294,7 @@ public final class SoloGameStore {
                 self.deckQueue = batch.cards
                 self.isDealing = false
                 if targetMode == .blitz3Min {
-                    self.startBlitzClock(generation: myGen)
+                    self.startBlitzClock(preservingRemaining: false)
                 }
                 self.presentCard(at: 0, generation: myGen)
             } catch {
@@ -297,7 +307,7 @@ public final class SoloGameStore {
 
     /// Synchronous test-friendly loader for deterministic cards without waiting on async batch deal.
     public func loadDeterministicCardsForTesting(_ cards: [ActiveDealCard], startBlitz: Bool = false) {
-        let myGen = bumpGenerationAndCancelTasks()
+        let myGen = bumpGenerationAndCancelAllTasks()
         deckQueue = cards
         currentCardIndex = 0
         isDealing = false
@@ -309,25 +319,30 @@ public final class SoloGameStore {
         botScore = 0
         resetBotTurnState()
         if startBlitz {
-            startBlitzClock(generation: myGen)
+            startBlitzClock(preservingRemaining: false)
         }
         presentCard(at: 0, generation: myGen)
     }
 
     public func nextHand() {
         guard !isDealing else { return }
-        if mode == .blitz3Min && blitzEnded {
-            return
+        if mode == .blitz3Min {
+            if blitzEnded { return }
+            if let deadline = blitzDeadline {
+                let rem = deadline - clock.now
+                blitzRemaining = max(.zero, rem)
+                if rem <= .zero {
+                    finishBlitz()
+                    return
+                }
+            }
         }
         let nextIndex = currentCardIndex + 1
         if nextIndex < deckQueue.count {
-            let myGen = bumpGenerationAndCancelTasks()
-            if mode == .blitz3Min && !blitzEnded && blitzDeadline != nil {
-                startBlitzClock(generation: myGen, preservingRemaining: true)
-            }
+            let myGen = bumpGenerationAndCancelHandTasks()
             presentCard(at: nextIndex, generation: myGen)
         } else if mode == .daily10 {
-            let _ = bumpGenerationAndCancelTasks()
+            let _ = bumpGenerationAndCancelAllTasks()
             dailyCompleted = true
             currentCard = nil
             reducerState = nil
@@ -336,13 +351,13 @@ public final class SoloGameStore {
                 text: "Daily 10 complete! Solved \(sessionSolvedCount)/\(deckQueue.count)."
             )
         } else {
-            // Re-deal another batch for continuous play without resetting session counts
+            // Re-deal another batch for continuous play without resetting session counts or Blitz deadline
             dealContinuationBatch()
         }
     }
 
     private func dealContinuationBatch() {
-        let myGen = bumpGenerationAndCancelTasks()
+        let myGen = bumpGenerationAndCancelHandTasks()
         let targetMode = mode
         let targetFilter = classicFilter
         let guaranteed = guaranteedSolvablePlayingCards
@@ -361,11 +376,12 @@ public final class SoloGameStore {
                     limit: limit
                 )
                 guard !Task.isCancelled, myGen == self.generationID else { return }
+                if targetMode == .blitz3Min && self.blitzEnded {
+                    self.isDealing = false
+                    return
+                }
                 self.deckQueue = batch.cards
                 self.isDealing = false
-                if targetMode == .blitz3Min && !self.blitzEnded && self.blitzDeadline != nil {
-                    self.startBlitzClock(generation: myGen, preservingRemaining: true)
-                }
                 self.presentCard(at: 0, generation: myGen)
             } catch {
                 guard !Task.isCancelled, myGen == self.generationID else { return }
@@ -459,31 +475,47 @@ public final class SoloGameStore {
 
     public func revealNextHint() {
         guard let card = currentCard, !isCardCompleted else { return }
-        let nextTierValue = min(3, revealedHintTier + 1)
-        guard nextTierValue > revealedHintTier,
-              let tier = HintTier(rawValue: nextTierValue) else {
-            return
-        }
+        let baseline = max(revealedHintTier, requestedHintTargetTier)
+        guard baseline < 3 else { return }
+        requestedHintTargetTier = min(3, baseline + 1)
+
+        guard hintTask == nil else { return }
         let myGen = generationID
-        Task { @MainActor [weak self] in
+        let token = UUID()
+        hintTaskToken = token
+
+        hintTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            do {
-                let result = try await BackgroundCatalogService.computeHint(analysis: card.analysis, tier: tier)
-                guard myGen == self.generationID else { return }
-                let msg: String
-                switch result {
-                case .unsolvable:
-                    msg = "No solution exists for this hand."
-                case let .lastStepOp(_, message),
-                     let .firstStep(_, _, _, _, message),
-                     let .fullSolution(_, _, message):
-                    msg = message
+            defer {
+                if self.hintTaskToken == token {
+                    self.hintTask = nil
+                    self.hintTaskToken = nil
                 }
-                self.revealedHintTier = nextTierValue
-                self.hintMessages.append(msg)
-                self.hapticPulseCount += 1
-            } catch {
-                // Ignore hint error
+            }
+            while !Task.isCancelled,
+                  myGen == self.generationID,
+                  !self.isCardCompleted,
+                  self.revealedHintTier < self.requestedHintTargetTier {
+                let nextTierValue = self.revealedHintTier + 1
+                guard let tier = HintTier(rawValue: nextTierValue) else { break }
+                do {
+                    let result = try await BackgroundCatalogService.computeHint(analysis: card.analysis, tier: tier)
+                    guard !Task.isCancelled, myGen == self.generationID, !self.isCardCompleted else { return }
+                    let msg: String
+                    switch result {
+                    case .unsolvable:
+                        msg = "No solution exists for this hand."
+                    case let .lastStepOp(_, message),
+                         let .firstStep(_, _, _, _, message),
+                         let .fullSolution(_, _, message):
+                        msg = message
+                    }
+                    self.revealedHintTier = nextTierValue
+                    self.hintMessages.append(msg)
+                    self.hapticPulseCount += 1
+                } catch {
+                    break
+                }
             }
         }
     }
@@ -529,9 +561,20 @@ public final class SoloGameStore {
             handActiveStartedAt = nil
         }
 
-        if mode == .blitz3Min && !blitzEnded, let deadline = blitzDeadline {
-            blitzRemaining = max(.zero, deadline - clock.now)
-            blitzDeadline = nil
+        if let deadline = advanceDeadline {
+            advanceRemaining = max(.zero, deadline - clock.now)
+            advanceDeadline = nil
+        }
+        advanceTask?.cancel()
+        advanceTask = nil
+        advanceTaskToken = nil
+
+        if mode == .blitz3Min && !blitzEnded {
+            if let deadline = blitzDeadline {
+                blitzRemaining = max(.zero, deadline - clock.now)
+                blitzDeadline = nil
+            }
+            blitzSessionID &+= 1
             blitzTask?.cancel()
             blitzTask = nil
         }
@@ -541,16 +584,19 @@ public final class SoloGameStore {
             case .thinking:
                 if let deadline = botClaimDeadline {
                     botRemainingClaim = max(.zero, deadline - clock.now)
+                    botClaimDeadline = nil
                 }
             case .claiming:
                 if let deadline = botSolveDeadline {
                     botRemainingSolve = max(.zero, deadline - clock.now)
+                    botSolveDeadline = nil
                 }
             default:
                 break
             }
             botTask?.cancel()
             botTask = nil
+            botTaskToken = nil
         }
     }
 
@@ -566,12 +612,16 @@ public final class SoloGameStore {
             if blitzRemaining <= .zero {
                 finishBlitz()
             } else {
-                startBlitzClock(generation: generationID, preservingRemaining: true)
+                startBlitzClock(preservingRemaining: true)
             }
         }
 
-        if mode == .vsBot && !isCardCompleted {
-            resumeBotTimersIfNeeded(generation: generationID)
+        if isCardCompleted {
+            if let remaining = advanceRemaining, !(mode == .blitz3Min && blitzEnded) {
+                scheduleAutoAdvance(generation: generationID, duration: remaining)
+            }
+        } else if mode == .vsBot {
+            resumeBotIfNeeded(generation: generationID)
         }
     }
 
@@ -632,8 +682,11 @@ public final class SoloGameStore {
         sessionSolvedCount += 1
         botTask?.cancel()
         botTask = nil
+        botTaskToken = nil
+        botClaimDeadline = nil
+        botSolveDeadline = nil
 
-        let points = card.displayDots
+        let points = max(1, card.displayDots)
         if mode == .blitz3Min {
             blitzScore += points
         } else if mode == .vsBot {
@@ -656,8 +709,11 @@ public final class SoloGameStore {
         selectedOp = nil
         statusBanner = nil
         revealedHintTier = 0
+        requestedHintTargetTier = 0
         hintMessages = []
         isCardCompleted = false
+        advanceDeadline = nil
+        advanceRemaining = nil
         handActiveAccumulated = .zero
         handActiveStartedAt = isPausedByScene ? nil : clock.now
 
@@ -666,13 +722,49 @@ public final class SoloGameStore {
         }
     }
 
-    private func scheduleAutoAdvance(generation: UInt64) {
+    private func scheduleAutoAdvance(generation: UInt64, duration: Duration = SoloGameStore.autoAdvanceDuration) {
         advanceTask?.cancel()
+        advanceTask = nil
+        advanceTaskToken = nil
+        let clampedDuration = max(.zero, duration)
+        advanceRemaining = clampedDuration
+
+        if isPausedByScene {
+            advanceDeadline = nil
+            return
+        }
+
+        let deadline = clock.now + clampedDuration
+        advanceDeadline = deadline
+        if clock.now >= deadline {
+            advanceDeadline = nil
+            advanceRemaining = nil
+            nextHand()
+            return
+        }
+
+        let token = UUID()
+        advanceTaskToken = token
         advanceTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            defer {
+                if self.advanceTaskToken == token {
+                    self.advanceTask = nil
+                    self.advanceTaskToken = nil
+                }
+            }
             do {
-                try await self.clock.sleep(for: .milliseconds(1500))
-                guard !Task.isCancelled, generation == self.generationID else { return }
+                try await self.clock.sleep(until: deadline)
+                guard !Task.isCancelled,
+                      generation == self.generationID,
+                      !self.isPausedByScene else {
+                    return
+                }
+                if self.mode == .blitz3Min && self.blitzEnded {
+                    return
+                }
+                self.advanceDeadline = nil
+                self.advanceRemaining = nil
                 self.nextHand()
             } catch {
                 // Cancelled
@@ -680,11 +772,20 @@ public final class SoloGameStore {
         }
     }
 
-    private func startBlitzClock(generation: UInt64, preservingRemaining: Bool = false) {
+    private func startBlitzClock(preservingRemaining: Bool) {
+        blitzSessionID &+= 1
+        let myBlitzSession = blitzSessionID
         blitzTask?.cancel()
+        blitzTask = nil
+
         if !preservingRemaining {
             blitzRemaining = Self.blitzTotalDuration
         }
+        if isPausedByScene {
+            blitzDeadline = nil
+            return
+        }
+
         let deadline = clock.now + blitzRemaining
         blitzDeadline = deadline
 
@@ -695,7 +796,7 @@ public final class SoloGameStore {
 
         blitzTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            while !Task.isCancelled, generation == self.generationID, !self.blitzEnded {
+            while !Task.isCancelled, myBlitzSession == self.blitzSessionID, !self.blitzEnded {
                 guard let currentDeadline = self.blitzDeadline else { return }
                 let rem = currentDeadline - self.clock.now
                 if rem <= .zero {
@@ -718,10 +819,17 @@ public final class SoloGameStore {
         blitzEnded = true
         blitzRemaining = .zero
         blitzDeadline = nil
+        blitzSessionID &+= 1
         blitzTask?.cancel()
         blitzTask = nil
+        dealTask?.cancel()
+        dealTask = nil
         advanceTask?.cancel()
         advanceTask = nil
+        advanceTaskToken = nil
+        advanceDeadline = nil
+        advanceRemaining = nil
+        isDealing = false
         isCardCompleted = true
         statusBanner = GameStatusBanner(
             kind: .info,
@@ -734,9 +842,17 @@ public final class SoloGameStore {
         let seed = seedGenerator()
         let skill = botSkill
         let hand = card.hand
+        let token = UUID()
+        botTaskToken = token
 
         botTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            defer {
+                if self.botTaskToken == token {
+                    self.botTask = nil
+                    self.botTaskToken = nil
+                }
+            }
             do {
                 let decision = try await BackgroundCatalogService.computeBotDecision(
                     seed: seed,
@@ -761,12 +877,26 @@ public final class SoloGameStore {
         }
     }
 
-    private func resumeBotTimersIfNeeded(generation: UInt64) {
+    private func resumeBotIfNeeded(generation: UInt64) {
         guard botTask == nil else { return }
+        if botDecision == nil {
+            if let card = currentCard {
+                scheduleBotForCurrentCard(card: card, generation: generation)
+            }
+            return
+        }
         switch botState {
         case .thinking, .claiming:
+            let token = UUID()
+            botTaskToken = token
             botTask = Task { @MainActor [weak self] in
                 guard let self else { return }
+                defer {
+                    if self.botTaskToken == token {
+                        self.botTask = nil
+                        self.botTaskToken = nil
+                    }
+                }
                 do {
                     try await self.runBotPhaseTimers(generation: generation)
                 } catch {
@@ -806,7 +936,7 @@ public final class SoloGameStore {
         guard let card = currentCard, !isCardCompleted, generation == generationID else { return }
         isCardCompleted = true
         let expr = botDecision?.chosenSolution?.expr ?? card.analysis.preferredSolution?.expr ?? "24"
-        botScore += card.displayDots
+        botScore += max(1, card.displayDots)
         botState = .solvedCard(expr: expr)
         hapticErrorCount += 1
         recordCurrentHandAttempt(solved: false, expr: expr)
@@ -834,7 +964,7 @@ public final class SoloGameStore {
             mode: mode.persistedMode.rawValue,
             deckType: card.deckType,
             handKey: card.handKey,
-            mathDots: card.displayDots,
+            mathDots: card.analysis.difficultyDots,
             solved: solved,
             solveMs: elapsed,
             hintsUsed: revealedHintTier,
@@ -854,16 +984,31 @@ public final class SoloGameStore {
     }
 
     @discardableResult
-    private func bumpGenerationAndCancelTasks() -> UInt64 {
+    private func bumpGenerationAndCancelHandTasks() -> UInt64 {
         generationID &+= 1
         dealTask?.cancel()
         dealTask = nil
-        blitzTask?.cancel()
-        blitzTask = nil
         botTask?.cancel()
         botTask = nil
+        botTaskToken = nil
         advanceTask?.cancel()
         advanceTask = nil
+        advanceTaskToken = nil
+        advanceDeadline = nil
+        advanceRemaining = nil
+        hintTask?.cancel()
+        hintTask = nil
+        hintTaskToken = nil
+        requestedHintTargetTier = 0
         return generationID
+    }
+
+    @discardableResult
+    private func bumpGenerationAndCancelAllTasks() -> UInt64 {
+        let gen = bumpGenerationAndCancelHandTasks()
+        blitzSessionID &+= 1
+        blitzTask?.cancel()
+        blitzTask = nil
+        return gen
     }
 }

@@ -46,7 +46,7 @@ public struct ActiveDealCard: Sendable, Equatable {
     public let analysis: HandAnalysis
 
     public var displayDots: Int {
-        analysis.difficultyDots ?? 3
+        analysis.difficultyDots ?? 0
     }
 
     public static func makeDeterministicClassic(hand: [Int]) throws -> ActiveDealCard {

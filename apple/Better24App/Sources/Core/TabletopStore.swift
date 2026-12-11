@@ -456,7 +456,7 @@ public final class TabletopStore {
             return
         }
         stopShotClock()
-        let points = card.displayDots
+        let points = max(1, card.displayDots)
         seats[idx].score += points
         hapticSuccessCount += 1
 
@@ -464,7 +464,7 @@ public final class TabletopStore {
             mode: "tabletop_\(seatCount)p",
             deckType: card.deckType,
             handKey: card.handKey,
-            mathDots: card.displayDots,
+            mathDots: card.analysis.difficultyDots,
             solved: true,
             solveMs: elapsedShotClockMs(),
             hintsUsed: 0,
@@ -498,7 +498,7 @@ public final class TabletopStore {
                     mode: "tabletop_\(seatCount)p",
                     deckType: card.deckType,
                     handKey: card.handKey,
-                    mathDots: card.displayDots,
+                    mathDots: card.analysis.difficultyDots,
                     solved: false,
                     solveMs: 15_000,
                     hintsUsed: 0,

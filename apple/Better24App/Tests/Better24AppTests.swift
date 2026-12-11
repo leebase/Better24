@@ -225,6 +225,271 @@ final class Better24AppTests: XCTestCase {
         XCTAssertEqual(solo.botState, .idle)
     }
 
+    // MARK: - D327 Remediation Regression Tests (B1, B2, B3, Hint Guard)
+
+    func testBlitzDeadlineRemainsAnchoredAcrossTenRapidSkipAndNextHandCalls() async throws {
+        let clock = FakeMonotonicClock()
+        let prefs = AppPreferencesStore(persistence: makePersistence())
+        let solo = SoloGameStore(preferencesStore: prefs, clock: clock, seedGenerator: { 42 })
+        solo.mode = .blitz3Min
+
+        let cards = try (0..<15).map { _ in try makeClassicCard([1, 2, 3, 4]) }
+        solo.loadDeterministicCardsForTesting(cards, startBlitz: true)
+        let initialDeadline = try XCTUnwrap(solo.blitzDeadline)
+        XCTAssertEqual(initialDeadline, .seconds(180))
+
+        for step in 1...10 {
+            clock.advance(by: .milliseconds(200))
+            await Task.yield()
+            if step.isMultiple(of: 2) {
+                solo.nextHand()
+            } else {
+                solo.skipHand()
+            }
+            XCTAssertEqual(solo.blitzDeadline, initialDeadline, "blitzDeadline must never drift on skip/nextHand")
+            XCTAssertEqual(solo.blitzRemaining, .seconds(180) - .milliseconds(200 * step))
+            XCTAssertFalse(solo.blitzEnded)
+        }
+
+        XCTAssertEqual(clock.now, .seconds(2))
+        XCTAssertEqual(solo.currentCardIndex, 10)
+
+        // Advance to 179.999s (1ms before exact 180.0s deadline)
+        clock.advance(by: .milliseconds(177_999))
+        await Task.yield()
+        solo.evaluateDeadlinesNow()
+        XCTAssertFalse(solo.blitzEnded)
+        XCTAssertEqual(solo.blitzRemaining, .milliseconds(1))
+
+        // Advance final 1ms to exact 180.0s monotonic time
+        clock.advance(by: .milliseconds(1))
+        await Task.yield()
+        solo.evaluateDeadlinesNow()
+        XCTAssertTrue(solo.blitzEnded)
+        XCTAssertEqual(solo.blitzRemaining, .zero)
+        XCTAssertNil(solo.blitzDeadline)
+    }
+
+    func testBotPauseAndResumeDuringPostSolveAutoAdvance() async throws {
+        let clock = FakeMonotonicClock()
+        let prefs = AppPreferencesStore(persistence: makePersistence())
+        let solo = SoloGameStore(preferencesStore: prefs, clock: clock, seedGenerator: { 7 })
+        solo.mode = .vsBot
+        solo.botSkill = .master
+
+        let card1 = try makeClassicCard([1, 2, 3, 4])
+        let card2 = try makeClassicCard([1, 2, 3, 4])
+        solo.loadDeterministicCardsForTesting([card1, card2])
+
+        // Player solves card 1 immediately ([1,2,3,4] -> 1*2=2 => [3,4,2], 3*4=12 => [2,12], 2*12=24)
+        solo.selectTileByPosition(0)
+        solo.tapOperator(.mul)
+        solo.selectTileByPosition(1)
+        solo.selectTileByPosition(0)
+        solo.tapOperator(.mul)
+        solo.selectTileByPosition(1)
+        solo.selectTileByPosition(0)
+        solo.tapOperator(.mul)
+        solo.selectTileByPosition(1)
+        XCTAssertTrue(solo.isCardCompleted)
+        XCTAssertEqual(solo.playerVsBotScore, 1)
+
+        // Advance 500ms into 1500ms auto-advance, then pause
+        clock.advance(by: .milliseconds(500))
+        await Task.yield()
+        solo.pauseForBackground()
+
+        // Advance 200s while paused -> must NOT advance to card 2
+        clock.advance(by: .seconds(200))
+        await Task.yield()
+        XCTAssertEqual(solo.currentCardIndex, 0)
+        XCTAssertEqual(solo.botScore, 0)
+
+        // Resume -> remaining 1000ms auto-advance fires cleanly
+        solo.resumeFromBackground()
+        clock.advance(by: .milliseconds(999))
+        await Task.yield()
+        XCTAssertEqual(solo.currentCardIndex, 0)
+
+        clock.advance(by: .milliseconds(1))
+        for _ in 0..<20 where solo.currentCardIndex == 0 {
+            await Task.yield()
+        }
+        XCTAssertEqual(solo.currentCardIndex, 1)
+        XCTAssertFalse(solo.isCardCompleted)
+
+        // Wait for bot decision on card 2, then advance fake clock through claim + solve
+        for _ in 0..<40 where solo.botState == .idle {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let decision = try XCTUnwrap(solo.botDecision)
+        XCTAssertTrue(decision.willSolve)
+        XCTAssertEqual(solo.botState, .thinking)
+
+        clock.advance(by: .milliseconds(decision.claimTimeMs))
+        for _ in 0..<20 where solo.botState == .thinking {
+            await Task.yield()
+        }
+        XCTAssertEqual(solo.botState, .claiming)
+
+        clock.advance(by: .milliseconds(decision.solveDurationMs))
+        for _ in 0..<20 where solo.botState == .claiming {
+            await Task.yield()
+        }
+        XCTAssertEqual(solo.botScore, 1)
+        if case .solvedCard = solo.botState {
+            // Expected
+        } else {
+            XCTFail("Expected bot to reach solvedCard state, got \(solo.botState)")
+        }
+    }
+
+    func testBotPauseAndResumeWhileDecisionInFlight() async throws {
+        let clock = FakeMonotonicClock()
+        let prefs = AppPreferencesStore(persistence: makePersistence())
+        let solo = SoloGameStore(preferencesStore: prefs, clock: clock, seedGenerator: { 11 })
+        solo.mode = .vsBot
+        solo.botSkill = .master
+
+        let card1 = try makeClassicCard([1, 2, 3, 4])
+        solo.loadDeterministicCardsForTesting([card1])
+
+        // Pause immediately while botDecision computation is still in flight
+        XCTAssertNil(solo.botDecision)
+        XCTAssertEqual(solo.botState, .idle)
+        solo.pauseForBackground()
+
+        try await Task.sleep(for: .milliseconds(30))
+        clock.advance(by: .seconds(200))
+        await Task.yield()
+        XCTAssertNil(solo.botDecision)
+        XCTAssertEqual(solo.botState, .idle)
+        XCTAssertEqual(solo.botScore, 0)
+        XCTAssertTrue(prefs.history.isEmpty)
+
+        // Resume -> recomputes bot decision and runs claim/solve timers cleanly
+        solo.resumeFromBackground()
+        for _ in 0..<40 where solo.botState == .idle {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let decision = try XCTUnwrap(solo.botDecision)
+        XCTAssertTrue(decision.willSolve)
+        XCTAssertEqual(solo.botState, .thinking)
+
+        clock.advance(by: .milliseconds(decision.claimTimeMs))
+        for _ in 0..<20 where solo.botState == .thinking {
+            await Task.yield()
+        }
+        XCTAssertEqual(solo.botState, .claiming)
+
+        clock.advance(by: .milliseconds(decision.solveDurationMs))
+        for _ in 0..<20 where solo.botState == .claiming {
+            await Task.yield()
+        }
+        XCTAssertEqual(solo.botScore, 1)
+        if case .solvedCard = solo.botState {
+            // Expected
+        } else {
+            XCTFail("Expected bot to reach solvedCard state, got \(solo.botState)")
+        }
+    }
+
+    func testDestinationSwitchPausesInactiveStoreWithoutPhantomHistoryScoresOrDrift() async throws {
+        let clock = FakeMonotonicClock()
+        let prefs = AppPreferencesStore(persistence: makePersistence())
+        let solo = SoloGameStore(preferencesStore: prefs, clock: clock, seedGenerator: { 13 })
+        let tabletop = TabletopStore(preferencesStore: prefs, clock: clock, seedGenerator: { 17 })
+
+        // 1. Solo vsBot active -> switch to Tabletop -> advance 200s -> 0 phantom history, 0 bot score
+        prefs.switchDestination(.solo, soloStore: solo, tabletopStore: tabletop)
+        solo.switchMode(.vsBot)
+        solo.botSkill = .master
+        let card = try makeClassicCard([1, 2, 3, 4])
+        solo.loadDeterministicCardsForTesting([card])
+
+        for _ in 0..<40 where solo.botState == .idle {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(solo.botState, .thinking)
+
+        prefs.switchDestination(.tabletop, soloStore: solo, tabletopStore: tabletop)
+        XCTAssertTrue(solo.isPausedByScene)
+        XCTAssertFalse(tabletop.isPausedByScene)
+        XCTAssertEqual(prefs.preferences.lastGameMode, .tabletop)
+
+        clock.advance(by: .seconds(200))
+        await Task.yield()
+        XCTAssertEqual(solo.botScore, 0)
+        XCTAssertEqual(solo.botState, .thinking)
+        XCTAssertTrue(prefs.history.isEmpty)
+
+        // Switching back to Solo restores persisted solo mode & resumes bot cleanly
+        prefs.switchDestination(.solo, soloStore: solo, tabletopStore: tabletop)
+        XCTAssertFalse(solo.isPausedByScene)
+        XCTAssertTrue(tabletop.isPausedByScene)
+        XCTAssertEqual(prefs.preferences.lastGameMode, .vsBot)
+
+        // 2. Solo Blitz active -> switch to Tabletop -> advance 200s -> 0 deadline drift
+        solo.switchMode(.blitz3Min)
+        solo.loadDeterministicCardsForTesting([card], startBlitz: true)
+        clock.advance(by: .seconds(30))
+        await Task.yield()
+        XCTAssertEqual(solo.blitzRemaining, .seconds(150))
+
+        prefs.switchDestination(.tabletop, soloStore: solo, tabletopStore: tabletop)
+        clock.advance(by: .seconds(200))
+        await Task.yield()
+        XCTAssertFalse(solo.blitzEnded)
+        XCTAssertEqual(solo.blitzRemaining, .seconds(150))
+        XCTAssertTrue(prefs.history.isEmpty)
+
+        prefs.switchDestination(.solo, soloStore: solo, tabletopStore: tabletop)
+        XCTAssertEqual(solo.blitzDeadline, clock.now + .seconds(150))
+
+        // 3. Vice versa: Tabletop claimed -> switch to Solo -> advance 200s -> 0 lockout, 0 shot-clock drift
+        prefs.switchDestination(.tabletop, soloStore: solo, tabletopStore: tabletop)
+        tabletop.loadDeterministicMatchForTesting(cards: [card], seatCount: 4, targetScore: 10)
+        tabletop.claim(seatId: 0)
+        clock.advance(by: .seconds(5))
+        await Task.yield()
+        XCTAssertEqual(tabletop.shotClockRemaining, .seconds(10))
+
+        prefs.switchDestination(.solo, soloStore: solo, tabletopStore: tabletop)
+        XCTAssertTrue(tabletop.isPausedByScene)
+        XCTAssertFalse(solo.isPausedByScene)
+
+        clock.advance(by: .seconds(200))
+        await Task.yield()
+        XCTAssertEqual(tabletop.phase, .claimed(seatId: 0))
+        XCTAssertEqual(tabletop.shotClockRemaining, .seconds(10))
+        XCTAssertFalse(tabletop.seats[0].isLockedOutForCurrentCard)
+        XCTAssertTrue(prefs.history.isEmpty)
+
+        prefs.switchDestination(.tabletop, soloStore: solo, tabletopStore: tabletop)
+        XCTAssertEqual(tabletop.shotClockDeadline, clock.now + .seconds(10))
+    }
+
+    func testRapidHintDoubleTapRevealsTierOneThenTierTwoWithoutDuplicates() async throws {
+        let clock = FakeMonotonicClock()
+        let prefs = AppPreferencesStore(persistence: makePersistence())
+        let solo = SoloGameStore(preferencesStore: prefs, clock: clock, seedGenerator: { 5 })
+        let card = try makeClassicCard([3, 3, 8, 8])
+        solo.loadDeterministicCardsForTesting([card])
+
+        // Two rapid taps before async hint returns
+        solo.revealNextHint()
+        solo.revealNextHint()
+
+        for _ in 0..<40 where solo.revealedHintTier < 2 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(solo.revealedHintTier, 2)
+        XCTAssertEqual(solo.hintMessages.count, 2)
+        XCTAssertTrue(solo.hintMessages[0].hasPrefix("Final step uses"))
+        XCTAssertTrue(solo.hintMessages[1].hasPrefix("Try combining"))
+        XCTAssertNotEqual(solo.hintMessages[0], solo.hintMessages[1])
+    }
+
     func testSoloTileMergingSolvesFractional8383AndRejectsInvalidNoSolutionClaim() throws {
         let clock = FakeMonotonicClock()
         let prefs = AppPreferencesStore(persistence: makePersistence())
@@ -234,10 +499,13 @@ final class Better24AppTests: XCTestCase {
         solo.mode = .playingCardsAK
         solo.guaranteedSolvablePlayingCards = false
         let unsolvable = try makePlayingCardHand([1, 1, 1, 1])
+        XCTAssertEqual(unsolvable.displayDots, 0)
         solo.loadDeterministicCardsForTesting([unsolvable])
         solo.claimNoSolution()
         XCTAssertTrue(solo.isCardCompleted)
         XCTAssertEqual(solo.sessionSolvedCount, 1)
+        XCTAssertEqual(prefs.history.last?.mathDots, 0)
+        XCTAssertTrue(prefs.telemetry.isEmpty, "Unsolvable hands must not record bogus mathDots telemetry")
 
         // Test solvable playing card [3, 3, 8, 8] rejects No Solution claim, then solves via tile merging
         let solvable = try makePlayingCardHand([3, 3, 8, 8])

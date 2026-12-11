@@ -208,8 +208,15 @@ final class Better24AppUITests: XCTestCase {
         XCTAssertTrue(cardView.waitForExistence(timeout: 8))
         cardView.click()
 
-        // Test macOS menu shortcut Cmd+H (Reveal Hint) and Cmd+2 (Midnight Art Deco deck switch)
-        app.typeKey("h", modifierFlags: .command)
+        // Test macOS menu shortcut Cmd+Shift+H (Reveal Hint) and Cmd+2 (Midnight Art Deco deck switch)
+        app.typeKey("h", modifierFlags: [.command, .shift])
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(cardView.exists && cardView.isHittable)
+        let hintText = app.staticTexts
+            .matching(NSPredicate(format: "value BEGINSWITH 'Final step uses' OR label BEGINSWITH 'Final step uses'"))
+            .firstMatch
+        XCTAssertTrue(hintText.waitForExistence(timeout: 4))
+
         app.typeKey("2", modifierFlags: .command)
         XCTAssertTrue(app.staticTexts["Midnight Art Deco • Modern Clean"].waitForExistence(timeout: 4))
 

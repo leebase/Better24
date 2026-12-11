@@ -25,13 +25,19 @@ private struct RotatedEdgeContainer<Content: View>: View {
 public struct PadTabletopView: View {
     @Bindable public var prefs: AppPreferencesStore
     @Bindable public var store: TabletopStore
+    public var onSelectDestination: ((AppDestination) -> Void)?
 
     @State private var showSetupSheet = false
     @State private var isEditingText = false
 
-    public init(prefs: AppPreferencesStore, store: TabletopStore) {
+    public init(
+        prefs: AppPreferencesStore,
+        store: TabletopStore,
+        onSelectDestination: ((AppDestination) -> Void)? = nil
+    ) {
         self.prefs = prefs
         self.store = store
+        self.onSelectDestination = onSelectDestination
     }
 
     public var body: some View {
@@ -98,8 +104,11 @@ public struct PadTabletopView: View {
     private func cornerControlsLeft(theme: DeckTheme, surfaceStyle: TableSurfaceStyle) -> some View {
         HStack(spacing: 8) {
             Button {
-                prefs.destination = .solo
-                prefs.updateLastMode(.classic1to9)
+                if let onSelectDestination {
+                    onSelectDestination(.solo)
+                } else {
+                    prefs.switchDestination(.solo, soloStore: nil, tabletopStore: store)
+                }
             } label: {
                 Label("Solo", systemImage: "chevron.left")
                     .font(.caption.weight(.semibold))

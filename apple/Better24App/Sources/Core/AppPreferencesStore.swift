@@ -28,6 +28,7 @@ public final class AppPreferencesStore {
     public var telemetrySummary: TelemetrySummary?
     public var recoveryNotice: String?
     public var destination: AppDestination = .solo
+    private var lastSoloPersistedMode: PersistedGameMode = .classic1to9
 
     public init(
         persistence: LocalPersistenceStore = LocalPersistenceStore(),
@@ -41,6 +42,9 @@ public final class AppPreferencesStore {
         self.history = loaded.state.history
         self.telemetry = loaded.state.telemetry
         self.destination = loaded.state.preferences.lastGameMode == .tabletop ? .tabletop : .solo
+        self.lastSoloPersistedMode = loaded.state.preferences.lastGameMode == .tabletop
+            ? .classic1to9
+            : loaded.state.preferences.lastGameMode
         if loaded.recoveredFromCorruption {
             self.recoveryNotice = "Recovered local save data after detecting a corrupt or outdated save file."
         }
@@ -71,8 +75,57 @@ public final class AppPreferencesStore {
     }
 
     public func updateLastMode(_ mode: PersistedGameMode) {
+        if mode != .tabletop {
+            lastSoloPersistedMode = mode
+        }
         preferences.lastGameMode = mode
         saveNow()
+    }
+
+    public func switchDestination(
+        _ newDestination: AppDestination,
+        soloStore: SoloGameStore?,
+        tabletopStore: TabletopStore?,
+        isSceneActive: Bool = true
+    ) {
+        destination = newDestination
+        switch newDestination {
+        case .solo:
+            let soloMode = soloStore?.mode.persistedMode ?? lastSoloPersistedMode
+            updateLastMode(soloMode)
+        case .tabletop:
+            if let soloStore {
+                lastSoloPersistedMode = soloStore.mode.persistedMode
+            } else if preferences.lastGameMode != .tabletop {
+                lastSoloPersistedMode = preferences.lastGameMode
+            }
+            updateLastMode(.tabletop)
+        }
+        reconcileLifecycle(
+            isSceneActive: isSceneActive,
+            soloStore: soloStore,
+            tabletopStore: tabletopStore
+        )
+    }
+
+    public func reconcileLifecycle(
+        isSceneActive: Bool,
+        soloStore: SoloGameStore?,
+        tabletopStore: TabletopStore?
+    ) {
+        guard isSceneActive else {
+            soloStore?.pauseForBackground()
+            tabletopStore?.pauseForBackground()
+            return
+        }
+        switch destination {
+        case .solo:
+            tabletopStore?.pauseForBackground()
+            soloStore?.resumeFromBackground()
+        case .tabletop:
+            soloStore?.pauseForBackground()
+            tabletopStore?.resumeFromBackground()
+        }
     }
 
     public func updateBotSkill(_ skill: PersistedBotSkill) {
@@ -101,7 +154,7 @@ public final class AppPreferencesStore {
         mode: String,
         deckType: DeckType,
         handKey: String,
-        mathDots: Int,
+        mathDots: Int?,
         solved: Bool,
         solveMs: Int,
         hintsUsed: Int,
@@ -109,7 +162,8 @@ public final class AppPreferencesStore {
         winnerLabel: String? = nil
     ) {
         let clampedMs = max(1, solveMs)
-        let clampedDots = min(3, max(1, mathDots))
+        let validTelemetryDots: Int? = mathDots.flatMap { (1...3).contains($0) ? $0 : nil }
+        let recordedDots = validTelemetryDots ?? 0
         let clampedHints = min(3, max(0, hintsUsed))
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
 
@@ -118,7 +172,7 @@ public final class AppPreferencesStore {
             mode: mode,
             deckType: deckType.rawValue,
             handKey: handKey,
-            mathDots: clampedDots,
+            mathDots: recordedDots,
             solved: solved,
             solveMs: clampedMs,
             hintsUsed: clampedHints,
@@ -130,11 +184,11 @@ public final class AppPreferencesStore {
             history = Array(history.suffix(PersistedAppState.maxHistoryRecords))
         }
 
-        if isValidHandKey(handKey) {
+        if let telemetryDots = validTelemetryDots, isValidHandKey(handKey) {
             let tel = PersistedTelemetryEntry(
                 handKey: handKey,
                 deckType: deckType.rawValue,
-                mathDots: clampedDots,
+                mathDots: telemetryDots,
                 solveMs: clampedMs,
                 hintsUsed: clampedHints,
                 solved: solved

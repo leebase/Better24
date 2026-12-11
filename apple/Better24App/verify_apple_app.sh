@@ -97,21 +97,64 @@ if [[ ! -d "${MAC_APP}" ]]; then
   exit 1
 fi
 
-echo "=== macOS Entitlements & otool -L Audit ===" | tee -a "${AUDIT_LOG}"
-ENTITLEMENTS_OUT="$(codesign -d --entitlements :- "${MAC_APP}" 2>&1)"
-echo "${ENTITLEMENTS_OUT}" | tee -a "${AUDIT_LOG}"
-if echo "${ENTITLEMENTS_OUT}" | grep -qE "com\.apple\.security\.network"; then
-  echo "ERROR: Unexpected network entitlement in macOS app!" >&2
-  exit 1
-fi
-echo "${ENTITLEMENTS_OUT}" | grep -q "com.apple.security.app-sandbox"
+audit_mac_app_bundle() {
+  local label="$1"
+  local app_path="$2"
+  local main_bin="${app_path}/Contents/MacOS/Better24"
 
-OTOOL_OUT="$(otool -L "${MAC_APP}/Contents/MacOS/Better24")"
-echo "${OTOOL_OUT}" | tee -a "${AUDIT_LOG}"
-if echo "${OTOOL_OUT}" | tail -n +2 | grep -vE "^\s*(/System/Library/|/usr/lib/|@rpath/)"; then
-  echo "ERROR: Non-system dynamic library linked!" >&2
+  echo "=== ${label} Entitlements & otool -L Audit ===" | tee -a "${AUDIT_LOG}"
+  local ent_out
+  ent_out="$(codesign -d --entitlements - --xml "${app_path}" 2>&1)"
+  echo "${ent_out}" | tee -a "${AUDIT_LOG}"
+  if echo "${ent_out}" | grep -qE "com\.apple\.security\.network"; then
+    echo "ERROR: Unexpected network entitlement in ${label}!" >&2
+    exit 1
+  fi
+  echo "${ent_out}" | grep -q "com.apple.security.app-sandbox"
+
+  local bins=("${main_bin}")
+  while IFS= read -r -d '' embedded; do
+    bins+=("${embedded}")
+  done < <(find "${app_path}/Contents" -type f \( -name "*.dylib" -o -perm -111 \) ! -path "${main_bin}" -print0 2>/dev/null)
+
+  for bin in "${bins[@]}"; do
+    if file -b "${bin}" | grep -q "Mach-O"; then
+      echo "--- otool -L ${bin#${app_path}/} (${label}) ---" | tee -a "${AUDIT_LOG}"
+      local otool_out
+      otool_out="$(otool -L "${bin}")"
+      echo "${otool_out}" | tee -a "${AUDIT_LOG}"
+      if echo "${otool_out}" | grep -E "^\s+" | grep -vE "^\s*(/System/Library/|/usr/lib/|@rpath/|@executable_path/|@loader_path/)"; then
+        echo "ERROR: Non-system dynamic library linked in ${bin} (${label})!" >&2
+        exit 1
+      fi
+    fi
+  done
+}
+
+audit_mac_app_bundle "macOS Debug" "${MAC_APP}"
+
+echo "=== Building macOS Release (arm64) ==="
+DD_MAC_REL="${SMOKE_DIR}/dd-mac-release"
+xcodebuild build \
+  -project Better24.xcodeproj \
+  -scheme Better24 \
+  -configuration Release \
+  -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath "${DD_MAC_REL}" \
+  CODE_SIGN_IDENTITY="-" \
+  CODE_SIGN_STYLE=Manual \
+  > "${SMOKE_DIR}/build-mac-release.log" 2>&1
+
+MAC_REL_APP="${DD_MAC_REL}/Build/Products/Release/Better24.app"
+if [[ ! -d "${MAC_REL_APP}" ]]; then
+  echo "ERROR: Missing built Release macOS app at ${MAC_REL_APP}" >&2
   exit 1
 fi
+if grep -E "\.swift:[0-9]+:[0-9]+: warning:" "${SMOKE_DIR}/build-mac-release.log"; then
+  echo "ERROR: Swift warnings detected in macOS Release build!" >&2
+  exit 1
+fi
+audit_mac_app_bundle "macOS Release" "${MAC_REL_APP}"
 
 # Verify bundled resources in macOS .app
 for res in \

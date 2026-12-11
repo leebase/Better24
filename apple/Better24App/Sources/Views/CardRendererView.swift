@@ -19,7 +19,7 @@ public struct DifficultyDiamondsView: View {
     public var size: CGFloat = 12
 
     public init(dots: Int, color: Color, size: CGFloat = 12) {
-        self.dots = min(3, max(1, dots))
+        self.dots = min(3, max(0, dots))
         self.color = color
         self.size = size
     }
@@ -33,7 +33,7 @@ public struct DifficultyDiamondsView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Difficulty \(dots) of 3")
+        .accessibilityLabel(dots == 0 ? "No solution" : "Difficulty \(dots) of 3")
     }
 }
 
@@ -117,11 +117,17 @@ public struct ClassicSquareCardView: View {
                 Circle()
                     .strokeBorder(theme.cardBorderColor.opacity(0.7), lineWidth: 1.5)
                     .frame(width: cardSize * 0.24, height: cardSize * 0.24)
-                DifficultyDiamondsView(
-                    dots: card.displayDots,
-                    color: theme.pipColor,
-                    size: max(9, cardSize * 0.044)
-                )
+                if let dots = card.analysis.difficultyDots {
+                    DifficultyDiamondsView(
+                        dots: dots,
+                        color: theme.pipColor,
+                        size: max(9, cardSize * 0.044)
+                    )
+                } else {
+                    Text("No-Sol?")
+                        .font(.system(size: max(8, cardSize * 0.044), weight: .bold))
+                        .foregroundStyle(theme.inkMutedColor)
+                }
             }
 
             // 4 Cardinal Quadrant Numerals:
@@ -277,15 +283,16 @@ public struct PlayingCardsHandView: View {
             }
 
             HStack(spacing: 8) {
-                if card.analysis.solvable {
-                    DifficultyDiamondsView(dots: card.displayDots, color: theme.pipColor, size: 11)
-                    Text(difficultyWord(card.displayDots))
+                if let dots = card.analysis.difficultyDots, card.analysis.solvable {
+                    DifficultyDiamondsView(dots: dots, color: theme.pipColor, size: 11)
+                    Text(difficultyWord(dots))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(theme.inkMutedColor)
                 } else {
-                    Text("52-Card Authentic Deal")
+                    Text("No-Sol?")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(theme.inkMutedColor)
+                        .accessibilityIdentifier("playing_cards_no_sol_badge")
                 }
             }
             .padding(.horizontal, 12)

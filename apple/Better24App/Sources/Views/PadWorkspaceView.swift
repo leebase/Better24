@@ -12,12 +12,18 @@ private enum PadInspectorTab: String, CaseIterable, Identifiable {
 public struct PadWorkspaceView: View {
     @Bindable public var prefs: AppPreferencesStore
     @Bindable public var soloStore: SoloGameStore
+    public var onSelectDestination: ((AppDestination) -> Void)?
 
     @State private var portraitTab: PadInspectorTab = .hintsAndSteps
 
-    public init(prefs: AppPreferencesStore, soloStore: SoloGameStore) {
+    public init(
+        prefs: AppPreferencesStore,
+        soloStore: SoloGameStore,
+        onSelectDestination: ((AppDestination) -> Void)? = nil
+    ) {
         self.prefs = prefs
         self.soloStore = soloStore
+        self.onSelectDestination = onSelectDestination
     }
 
     public var body: some View {
@@ -96,7 +102,19 @@ public struct PadWorkspaceView: View {
 
             Spacer()
 
-            Picker("Workspace Mode", selection: $prefs.destination) {
+            Picker(
+                "Workspace Mode",
+                selection: Binding(
+                    get: { prefs.destination },
+                    set: { newDestination in
+                        if let onSelectDestination {
+                            onSelectDestination(newDestination)
+                        } else {
+                            prefs.switchDestination(newDestination, soloStore: soloStore, tabletopStore: nil)
+                        }
+                    }
+                )
+            ) {
                 ForEach(AppDestination.allCases) { dest in
                     Text(dest.displayName).tag(dest)
                 }
@@ -349,6 +367,7 @@ public struct PadWorkspaceView: View {
                             .clipShape(Capsule())
                         Text(msg)
                             .font(.subheadline.monospaced())
+                            .accessibilityIdentifier("solo_hint_message_\(idx)")
                     }
                 }
             }
