@@ -8,10 +8,10 @@
 - **Implementation:** Gemini 4 Hydrogen High
 - **Independent Reviewer:** Opus 5.5 High
 
-## Phase 0 — Canonical Mathematical Engine & Cross-Language Parity Gate *(IN PROGRESS)*
-- Zero-dependency pure TypeScript engine (`packages/engine`) + pure Swift 6 package (`apple/Better24Engine`).
-- Exact rational arithmetic (`p/q`), exhaustive solver, deterministic canonical expression normal form, 5-factor difficulty classification (`1/2/3` dots), step-by-step tile-merging reducer, strict expression parser/verifier, 3-tier tournament hints, deterministic non-LLM bots, SplitMix64 deck generator (`classic_1_9`, `playing_cards_a10`, `playing_cards_ak`), and anonymous local solve-time telemetry schema.
-- Cross-language golden differential parity gate (`tests/check_parity.py`) proving `0` diffs between TypeScript and Swift across all 495 Classic `1–9` hands, 100 seeded playing-card hands, reducer sequences, parser edge cases, hints, bots, and telemetry aggregation.
+## Phase 0 — Canonical Mathematical Engine & Cross-Language Parity Gate *(COMPLETED & ACCEPTED — `4f6875f`)*
+- Zero-dependency pure TypeScript engine (`packages/engine`, `tsc --noEmit` strict `NodeNext` + `erasableSyntaxOnly`, `typescript 7.0.2` dev-only Apache-2.0) + pure Swift 6 package (`apple/Better24Engine`, `.iOS(.v17), .macOS(.v14)`, custom 128-bit arithmetic, 0 warnings).
+- Exact rational arithmetic (`p/q`), exhaustive solver, signed structural normal form, AST-preserving formatter, 5-factor difficulty classification (`186` 1-dot / `195` 2-dot / `23` 3-dot / `91` unsolvable = `404/495` solvable, `1,297` canonical solutions), step-by-step tile-merging reducer, strict expression parser/verifier, 3-tier tournament hints, deterministic non-LLM bots, SplitMix64 deck generator (`classic_1_9`, `playing_cards_a10`, `playing_cards_ak`), and anonymous local solve-time telemetry schema.
+- Cross-language golden differential parity gate (`tests/check_parity.py`) verified **`0` diffs** across all 177 vectors + independent Opus 5.5 High audit across all 3,801,600 legal binary trees (`VERDICT: ACCEPTED`; non-blocking input-edge items `N1–N7` queued for Phase 1 kickoff).
 
 ## Phase 1 — Hardened Web PWA + Real-Time "With Friends" Docker Service *(PLANNED)*
 - Mobile-first PWA with thumb-friendly tile merging, **multiple selectable original card deck visual themes** (original artwork generated with NanoBanana 3 / `image-generator` + crisp overlaid typography/suits so numbers, red 6s/9s, and difficulty dots remain razor-sharp at every resolution), Modern Mobile default + Retro Tabletop theme.
