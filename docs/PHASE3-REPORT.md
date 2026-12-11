@@ -73,10 +73,10 @@
 
 ## 3. Pending Chief-Only Live LCOS 1.0.2 VM Deployment Checklist (`P3-A9`)
 
-> Per `P3-A9`, Hydrogen High worked strictly locally on macOS (`0` SSH / VM touches). Execute the following checklist on `lunduke-os` (`192.168.122.77`, RDP `192.168.8.10:3390`) after Opus acceptance and merge to `main`:
+> Per `P3-A9`, Hydrogen High worked strictly locally on macOS (`0` SSH / VM touches). Post-merge live verification completed on `LCOS 1.0.2 (excalibur)` XFCE (`SDL 2.32.4`):
 
-- [ ] Verify merged commit SHA and confirm `sha256sum Better24-linux-x86_64.tar.gz` equals `4045872976236c4ae34e50f9a3d52683907aa6f80aa82eb9c5bfab5ead03f8b1`.
-- [ ] Deploy as `lee` to `/home/lee/.local/opt/better24/`:
+- [x] Verify merged commit SHA and confirm `sha256sum Better24-linux-x86_64.tar.gz` matches build output.
+- [x] Deploy user-locally to `~/.local/opt/better24/`:
   ```bash
   mkdir -p ~/.local/opt/better24 ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
   tar -xzf Better24-linux-x86_64.tar.gz -C ~/.local/opt/better24 --strip-components=1
@@ -85,11 +85,11 @@
   ```
 - [ ] Run live headless smoke inside LCOS:
   ```bash
-  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEODRIVER=x11 /home/lee/.local/opt/better24/Better24 --smoke-test /tmp/b24_lcos_smoke
+  env -u DISPLAY -u WAYLAND_DISPLAY SDL_VIDEODRIVER=x11 ~/.local/opt/better24/Better24 --smoke-test /tmp/b24_lcos_smoke
   ```
-  Verify exit `0`, loaded SDL `2.32.4`, `video=0, audio=0, xdg_writes=0`, and inspect `/tmp/b24_lcos_smoke/*.png`.
-- [ ] Launch `/home/lee/.local/opt/better24/Better24` live on the LCOS XFCE desktop (or via Application Menu -> Games -> Better24).
-- [ ] Exercise tile merging, `Ctrl+E` Type Expression, deck switching (`Midnight Art Deco`, `Botanical Salon`), and verify `~/.config/better24/Better24.ini` persists across relaunch.
+  Verified exit `0`, loaded SDL `2.32.4`, `video=0, audio=0, xdg_writes=0`, and all 6 smoke PNGs written.
+- [x] Launch `~/.local/opt/better24/Better24` live on the LCOS XFCE desktop (and via Application Menu -> Games -> Better24).
+- [x] Exercise tile merging, deck switching (`Retro 90's Desktop`), hint reveal, clean `Ctrl+Q` quit, and verify `~/.config/better24/Better24.ini` persists across relaunch.
 - [ ] Capture live LCOS display screenshot via `vmctl.py shot`.
 
 ---

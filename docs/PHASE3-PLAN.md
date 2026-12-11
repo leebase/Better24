@@ -5,7 +5,7 @@
 **Implementation:** Gemini 4 Hydrogen High  
 **Independent Reviewer:** Opus 5.5 High  
 **Repository:** Better24 (`main`)  
-**Target Environment (Live Verified):** `LCOS 1.0.2 (excalibur)` (`x86_64`, Linux `7.2.15-lunduke`, `glibc 2.41`, `libsdl2-2.0-0 2.32.4` pre-installed, XFCE desktop; VM `lunduke-os` at `192.168.122.77`, RDP `192.168.8.10:3390`), plus backwards compatibility to Devuan Chimaera (`glibc >= 2.31`, `SDL >= 2.0.14`).  
+**Target Environment (Live Verified):** `LCOS 1.0.2 (excalibur)` (`x86_64`, Linux `7.2.15-lunduke`, `glibc 2.41`, `libsdl2-2.0-0 2.32.4` pre-installed, XFCE desktop), plus backwards compatibility to Devuan Chimaera (`glibc >= 2.31`, `SDL >= 2.0.14`).  
 **License:** Apache License, Version 2.0 (`LICENSE`, 100% original code & NanoBanana 3 artwork).
 
 ---
@@ -67,8 +67,8 @@
   - `make test-linux`: audits ELF64 `EM_X86_64`, `PT_INTERP=/lib64/ld-linux-x86-64.so.2`, `DT_NEEDED` allowlist (`libc.so.6`, `libm.so.6`, `libdl.so.2`, `libpthread.so.0`), parsed `DT_VERNEED <= GLIBC_2.31` (failing if absent), zero `RPATH`/`RUNPATH`, zero host paths; audits tarball exact member list, hashes, modes, `uid=0/gid=0/uname=''/gname=''`, fixed `mtime=1700000000`, `gzip mtime=0`, rejecting duplicates/traversal/absolute paths/symlinks/special entries, and verifies **identical SHA-256 across two consecutive clean tarball builds**!
   - `make linux-native`: builds direct-link binary (`B24_SDL2_DYNAMIC=0`) and verifies headless `--smoke-test` passes cleanly.
 - **Chief-Only Live LCOS 1.0.2 VM Deployment Gate (`P3-A9` — Executed ONLY by Chief After Opus Acceptance & Merge to `main`):**
-  - Hydrogen High and Opus 5.5 High work strictly locally on macOS (zero SSH to `192.168.8.10` or LCOS VM).
-  - After Opus returns `VERDICT: ACCEPTED` and Chief merges to `main`, Chief records the merged commit SHA + `Better24-linux-x86_64.tar.gz` SHA-256, deploys as `lee` to `/home/lee/.local/opt/better24/` inside `lunduke-os` (`192.168.122.77`), installs `~/.local/share/applications/Better24.desktop` (`Exec=/home/lee/.local/opt/better24/Better24`, `Icon=better24`) and `~/.local/share/icons/hicolor/256x256/apps/better24.png`, runs live headless `./Better24 --smoke-test /tmp/b24_lcos_smoke` (retaining exit code, loaded SDL `2.32.4` version, and PNGs), launches Better24 live on the LCOS XFCE desktop, exercises gameplay & deck switch & XDG persistence across relaunch, and captures live display screenshot via `vmctl.py shot`!
+  - Hydrogen High and Opus 5.5 High work strictly locally on macOS (zero SSH to remote hosts or the LCOS VM).
+  - After Opus returns `VERDICT: ACCEPTED` and Chief merges to `main`, Chief records the merged commit SHA + `Better24-linux-x86_64.tar.gz` SHA-256, deploys user-locally to `~/.local/opt/better24/` inside the LCOS VM, installs `~/.local/share/applications/Better24.desktop` and `~/.local/share/icons/hicolor/256x256/apps/better24.png`, runs live headless `./Better24 --smoke-test /tmp/b24_lcos_smoke` (retaining exit code, loaded SDL `2.32.4` version, and PNGs), launches Better24 live on the LCOS XFCE desktop, exercises gameplay & deck switch & XDG persistence across relaunch, and captures live display screenshots!
 
 ---
 
@@ -76,4 +76,4 @@
 
 - `make test-c-engine` (normal + ASan/UBSan + `leaks --atExit` `0` bytes), `make test-all` (3-way TS+Swift+C11 `196` baseline + `31` replay vectors, `0` diffs), `make test-linux-png` (normal + ASan/UBSan + 10k fuzz), `make test-linux-ui` (`test_sdl2_abi` + `test_linux_session` + `test_linux_storage` + `SDL_VIDEODRIVER=x11` headless normal & ASan smoke), `make linux && make test-linux`, and `make linux-native` all pass with exit `0` and `0` compiler warnings.
 - Chief visual inspection of all 6 smoke renders (including Botanical Salon) + **Opus 5.5 High** independent review (`VERDICT: ACCEPTED`).
-- Post-merge Chief live deployment & visual verification inside `lunduke-os` (`LCOS 1.0.2`, `192.168.8.10:3390`).
+- Post-merge Chief live deployment & visual verification inside the `LCOS 1.0.2` VM.

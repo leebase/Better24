@@ -83,7 +83,7 @@ Node 24 TypeScript (`node:http` + `ws` MIT-licensed WebSocket server; zero Expre
 ### 5.4 Resource Bounds & Proxy Trust Boundary (`P1-A6`)
 - **`TRUST_PROXY` explicit mode:**
   - `TRUST_PROXY=0` (default direct mode): derive client IP strictly from `socket.remoteAddress`, ignoring `X-Forwarded-For` / `X-Real-IP`.
-  - `TRUST_PROXY=1` (reverse-proxy mode behind Beelink `.10` Nginx): accept `X-Real-IP` ONLY when `socket.remoteAddress` matches `TRUSTED_PROXY_CIDR` (e.g. `127.0.0.1` / Docker bridge subnet) where Nginx unconditionally overwrites `X-Real-IP $remote_addr`. Normalize IPv4-mapped IPv6 (`::ffff:127.0.0.1` -> `127.0.0.1`).
+  - `TRUST_PROXY=1` (reverse-proxy mode behind a LAN Nginx host): accept `X-Real-IP` ONLY when `socket.remoteAddress` matches `TRUSTED_PROXY_CIDR` (e.g. `127.0.0.1` / Docker bridge subnet) where Nginx unconditionally overwrites `X-Real-IP $remote_addr`. Normalize IPv4-mapped IPv6 (`::ffff:127.0.0.1` -> `127.0.0.1`).
 - **Exact Host & Origin validation** on WebSocket upgrade against configured `ALLOWED_ORIGINS` / `ALLOWED_HOSTS`.
 - **Hard numeric limits:**
   - HTTP `headersTimeout = 10s`, `requestTimeout = 15s`, `maxHeaderSize = 8192`.
@@ -96,7 +96,7 @@ Node 24 TypeScript (`node:http` + `ws` MIT-licensed WebSocket server; zero Expre
 
 - `docker/Dockerfile`: Multi-stage `node:24-alpine`, compiles TS & Vite bundle in builder stage, runtime stage contains ONLY `dist/` + `web/dist/` + `assets/decks/` + production `node_modules` (`ws` only), runs as `USER 10001:10001`.
 - `docker/docker-compose.yml`: `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `pids_limit: 128`, `mem_limit: 256m`, `ports: ["127.0.0.1:8024:8024"]`, **zero host volume mounts**, healthcheck on `/healthz`.
-- `docker/nginx-better24.conf.example`: Hardened reverse-proxy config for `.10` Beelink HTTPS/WSS (`proxy_set_header X-Real-IP $remote_addr`, WebSocket upgrade, `connect-src` notes).
+- `docker/nginx-better24.conf.example`: Hardened reverse-proxy config for LAN HTTPS/WSS (`proxy_set_header X-Real-IP $remote_addr`, WebSocket upgrade, `connect-src` notes).
 - `tests/test_docker_security.py`:
   1. Builds and launches the exact `docker-compose.yml` service locally.
   2. Verifies effective UID `10001`, read-only rootfs write refusal, dropped caps, `no-new-privileges`, `pids_limit`, `mem_limit`, loopback `127.0.0.1:8024` binding, and zero host mounts.
@@ -111,4 +111,4 @@ Node 24 TypeScript (`node:http` + `ws` MIT-licensed WebSocket server; zero Expre
 - `make build-web && make test-server` passes (`tsc --noEmit`, Vite build, all multiplayer/security/rate-limit/reconnect/proxy-trust tests pass).
 - `make test-docker` passes against the live hardened Docker container on this Mac.
 - Chief visual inspection of rendered Web PWA screenshots + Opus 5.5 High read-only independent review (`VERDICT: ACCEPTED`).
-- Live deployment to `192.168.8.10` is **not executed** in Phase 1 (documented cleanly with arch & port-isolation checklist in `docs/PHASE1-REPORT.md`).
+- Live deployment to a LAN host is **not executed** in Phase 1 (documented cleanly with arch & port-isolation checklist in `docs/PHASE1-REPORT.md`).

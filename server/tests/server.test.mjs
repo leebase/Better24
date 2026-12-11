@@ -113,7 +113,7 @@ async function httpGet(url, headers = {}) {
 describe("Security Helpers & Proxy Trust Boundary P1-A6", () => {
   it("normalizes IPv4-mapped IPv6 and enforces TRUST_PROXY=0 vs TRUST_PROXY=1 CIDR", () => {
     assert.equal(normalizeIp("::ffff:127.0.0.1"), "127.0.0.1");
-    assert.equal(normalizeIp("::ffff:192.168.8.10"), "192.168.8.10");
+    assert.equal(normalizeIp("::ffff:192.0.2.10"), "192.0.2.10");
 
     const cidrs = parseCidrList("127.0.0.1/32, 172.16.0.0/12");
     assert.equal(ipMatchesCidrs("127.0.0.1", cidrs), true);

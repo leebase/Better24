@@ -43,12 +43,12 @@ All seven non-blocking Phase 0 findings were closed across `docs/ENGINE-CONTRACT
 
 ---
 
-## 4. Docker Hardening, Beelink `.10` Checklist & Live Verification (`docker/`, `P1-A7`)
+## 4. Docker Hardening, LAN Host Checklist & Live Verification (`docker/`, `P1-A7`)
 
 - **Container & Compose (`docker/Dockerfile`, `docker/docker-compose.yml`):** Multi-stage `node:24-alpine` running as `USER 10001:10001` with `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit: 128`, `mem_limit: 256m`, `ports: ["127.0.0.1:8024:8024"]`, zero host mounts, and `/healthz` healthcheck.
-- **Live Deployment Boundary:** Live deployment to `192.168.8.10` (Beelink) was **not executed** in Phase 1.
-- **`.10` Beelink Deployment Checklist (Phase 2/Ops):**
-  1. **Architecture:** Build for target CPU (`linux/amd64` on x86_64 Beelink via `docker buildx build --platform linux/amd64` if built on Apple Silicon).
+- **Live Deployment Boundary:** Live deployment to a LAN Linux Docker host was **not executed** in Phase 1 (completed post-merge as a separate operator rollout).
+- **LAN Linux Host Deployment Checklist (Phase 2/Ops):**
+  1. **Architecture:** Build for target CPU (`linux/amd64` on x86_64 Linux via `docker buildx build --platform linux/amd64` if built on Apple Silicon).
   2. **Port Isolation:** Publish only on `127.0.0.1:8024:8024` (confirm port `8024` is free with `ss -tulpn | grep 8024`).
   3. **Reverse Proxy (`docker/nginx-better24.conf.example`):** Configure TLS termination with unconditional `proxy_set_header X-Real-IP $remote_addr;` and `proxy_set_header Host $http_host;`.
   4. **Container Env:** Set `TRUST_PROXY=1`, `TRUSTED_PROXY_CIDR=127.0.0.1/32,172.16.0.0/12`, exact `ALLOWED_HOSTS`, exact `ALLOWED_ORIGINS`, and `CSP_CONNECT_SRC='self' wss://<domain>`.

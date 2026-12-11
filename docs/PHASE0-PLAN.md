@@ -16,7 +16,7 @@ Build and independently verify the **canonical Better24 mathematical engine** in
 **Explicitly Out of Scope for Phase 0:**
 - Web UI, WebSocket server, and Docker container (Phase 1).
 - SwiftUI iOS / iPadOS / Apple Silicon Mac UI and Xcode app project (Phase 2).
-- Any live deployment to `192.168.8.10`.
+- Any live deployment to a self-hosted LAN server.
 
 ---
 
@@ -82,4 +82,4 @@ Build and independently verify the **canonical Better24 mathematical engine** in
   2. `make test-swift`: `swift test` under Swift 6 strict concurrency exits `0` with `0` warnings and `0` failures.
   3. `make test-parity`: byte-identical canonical JSON across TS and Swift (`0` diffs), independent Python `Fraction` soundness & completeness audit passes across all 495 Classic + 100 dealt hands (`404` solvable / `91` unsolvable), and every pinned independent vector passes.
   4. Zero runtime dependencies in `packages/engine` (`package-lock.json` audited, `typescript` dev-only Apache-2.0) and zero dependencies in `apple/Better24Engine`.
-- **Execution Limits:** Work in isolated Git worktree `/Users/lee/worktrees/better24/phase0-engine` (branch `phase0/math-engine`); retire cleanly on merge (D957). D327 convergence rules apply (up to 2 remediation rounds if Opus returns blocking findings).
+- **Execution Limits:** Work in isolated Git worktree `<worktree>/phase0-engine` (branch `phase0/math-engine`); retire cleanly on merge (D957). D327 convergence rules apply (up to 2 remediation rounds if Opus returns blocking findings).

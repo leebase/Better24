@@ -1,4 +1,4 @@
-# Hardened Nginx Reverse Proxy Example for Better24 (Beelink .10 HTTPS/WSS)
+# Hardened Nginx Reverse Proxy Example for Better24 (Self-Hosted LAN HTTPS/WSS)
 #
 # Pair with container environment:
 #   TRUST_PROXY=1
