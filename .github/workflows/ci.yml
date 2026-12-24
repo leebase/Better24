@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    name: TypeScript tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            packages/engine/package-lock.json
+            server/package-lock.json
+            web/package-lock.json
+
+      - name: Install TypeScript package dependencies
+        run: |
+          npm ci --prefix packages/engine
+          npm ci --prefix server
+          npm ci --prefix web
+
+      - name: TypeScript engine tests
+        run: make test-ts
+
+      - name: Web PWA tests
+        run: make test-web
+
+      - name: Multiplayer server tests
+        run: make test-server
+
+  c11:
+    name: C11 engine and PNG tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install C11 test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libjpeg-turbo-progs
+
+      - name: Build C11 engine parity CLI
+        run: make build/b24_parity_cli
+
+      - name: C11 engine self-test
+        run: ./build/b24_parity_cli --self-test
+
+      - name: C11 engine ASan/UBSan checks
+        run: |
+          mkdir -p build
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer \
+            linux/src/b24_engine.c linux/src/b24_parity_cli.c -o build/b24_parity_cli_asan
+          ./build/b24_parity_cli_asan --self-test
+          python3 -B - <<'PY'
+          import json
+          import tests.check_parity as cp
+          cmds, _ = cp.build_manifest()
+          with open("build/_parity.ndjson", "w", encoding="utf-8") as fh:
+              fh.write("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cmds))
+          PY
+          ./build/b24_parity_cli_asan build/_parity.ndjson > /dev/null
+          python3 -B - <<'PY'
+          import json
+          import subprocess
+          r1 = subprocess.run(
+              ["./build/b24_parity_cli_asan"],
+              input=(b"[" * 100000 + b"\n"),
+              capture_output=True,
+              check=True,
+          )
+          assert r1.stdout.decode().strip() == '{"ok":false,"error":"INVALID_ARGUMENT"}'
+          r2 = subprocess.run(
+              ["./build/b24_parity_cli_asan"],
+              input=(json.dumps({"cmd": "canonical_ast", "expr": "+".join(["1"] * 60000)}) + "\n").encode(),
+              capture_output=True,
+              check=True,
+          )
+          assert r2.stdout.decode().strip() == '{"ok":false,"error":"INPUT_TOO_LONG"}'
+          print("ASan depth/length DoS bounds PASS")
+          PY
+          rm -f build/_parity.ndjson
+
+      - name: C11 PNG codec tests
+        run: make test-linux-png
